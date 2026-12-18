@@ -196,6 +196,7 @@ if(OPENAM_AJ2_BUILD_PLUGIN)
             ${AJ2_EMBED_ROM_TARGET}
             juce::juce_audio_utils
             juce::juce_gui_extra
+            $<$<PLATFORM_ID:Linux>:atomic>
         PUBLIC
             juce::juce_recommended_config_flags)
 
@@ -230,6 +231,7 @@ if(OPENAM_AJ2_BUILD_PLUGIN)
             ${AJ2_EMBED_ROM_TARGET}
             juce::juce_audio_utils
             juce::juce_gui_extra
+            $<$<PLATFORM_ID:Linux>:atomic>
             juce::juce_recommended_config_flags)
         add_test(NAME aj2_ui_suite_checks COMMAND OpenAlphaJuno2Shot --demo --norom --test-ui)
     endif()

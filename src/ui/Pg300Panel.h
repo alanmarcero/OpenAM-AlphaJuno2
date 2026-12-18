@@ -45,7 +45,7 @@ public:
 private:
     class SafeHwButton final : public juce::TextButton {
     public:
-        explicit SafeHwButton(const juce::String& text) : juce::TextButton(text) {}
+        explicit SafeHwButton(const juce::String& btnText) : juce::TextButton(btnText) {}
         std::function<void(juce::Graphics&, juce::Rectangle<float>, bool, bool)> onCustomPaint;
         void mouseDown(const juce::MouseEvent& e) override {
             if (isMenuTrigger(e)) return;

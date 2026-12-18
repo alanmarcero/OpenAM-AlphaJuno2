@@ -92,7 +92,7 @@ private:
     class SafeTopButton final : public juce::TextButton {
     public:
         enum class Chevron : uint8_t { None = 0, Down, Up, Left, Right };
-        explicit SafeTopButton(const juce::String& text) : juce::TextButton(text) {}
+        explicit SafeTopButton(const juce::String& btnText) : juce::TextButton(btnText) {}
         Chevron chevron = Chevron::None;
         std::function<void(const juce::MouseWheelDetails&)> onWheel;
         void mouseDown(const juce::MouseEvent& e) override {
