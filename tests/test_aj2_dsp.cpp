@@ -184,6 +184,144 @@ void testHpfAndVcf() {
     std::printf("[PASS] testHpfAndVcf (hpf rms %.3f / %.3f / %.3f / %.3f, tail %.2e)\n", h0, h1, h2, h3, tail);
 }
 
+void testHpfStep0FrequencyResponse() {
+    auto measureFundamentalAmp = [](double sr, int step, double freqHz) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(sr);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, freqHz);
+        a.writeDcoReg(0x0E, 0x04); // saw 1
+        a.writeDcoReg(0x0F, 0x10); // 8'
+        a.writeLatch(static_cast<uint8_t>(0x0F | ((step & 3) << 5))); // chorus off
+        writeDac(a, 0, 4095); // VCF open
+        writeDac(a, 6, 0);
+        writeDac(a, 7, 0);    // VCA lvl max (inverted)
+        writeDac(a, 8, 256);  // small signal so post-HPF tanh stays linear
+        writeDac(a, 14, 3048);
+        const int settle = static_cast<int>(sr * 0.15);
+        for (int i = 0; i < settle; ++i) {
+            float l = 0.0f, r = 0.0f;
+            a.renderSample(l, r);
+        }
+        const int periods = std::max(12, static_cast<int>(std::ceil(freqHz * 0.12)));
+        const int count = static_cast<int>(std::llround(static_cast<double>(periods) * sr / freqHz));
+        const double w = 2.0 * aj2::dsp_detail::kPi * freqHz / sr;
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < count; ++i) {
+            float l = 0.0f, r = 0.0f;
+            a.renderSample(l, r);
+            re += static_cast<double>(l) * std::cos(w * i);
+            im += static_cast<double>(l) * std::sin(w * i);
+        }
+        return std::hypot(re, im) / static_cast<double>(count);
+    };
+    static constexpr double kFreqs[5] = { 60.0, 100.0, 261.63, 500.0, 1000.0 };
+    static constexpr double kExpectedDb[5] = { 6.87, 6.47, 4.32, 2.21, 0.75 };
+    for (double sr : { 44100.0, 48000.0, 96000.0 }) {
+        for (int k = 0; k < 5; ++k) {
+            const double a0 = measureFundamentalAmp(sr, 0, kFreqs[k]);
+            const double a1 = measureFundamentalAmp(sr, 1, kFreqs[k]);
+            const double db = 20.0 * std::log10(a0 / std::max(1e-12, a1));
+            check(std::abs(db - kExpectedDb[k]) <= 0.15, "HPF step 0 matches schematic response");
+        }
+    }
+    // Switching away from Step 0 resets bassShelf_ state (no stale z1 jump when re-entering Step 0).
+    aj2::Aj2Analog sw;
+    sw.setSampleRate(48000.0);
+    sw.setUseDirectFreq(true);
+    sw.setDirectVoiceFreqHz(0, 60.0);
+    sw.writeDcoReg(0x0E, 0x01); // square
+    sw.writeLatch(0x0F);        // step 0
+    writeDac(sw, 0, 4095);
+    writeDac(sw, 7, 0);
+    writeDac(sw, 8, 2048);
+    writeDac(sw, 14, 3048);
+    measureRms(sw, 2600); // stop mid-cycle so the square wave edge does not coincide with switching
+    sw.writeLatch(0x2F); // step 1: resets bassShelf_
+    float lPrev = 0.0f, rPrev = 0.0f;
+    sw.renderSample(lPrev, rPrev);
+    sw.renderSample(lPrev, rPrev);
+    sw.writeLatch(0x0F); // re-enter step 0: output should start from z1=0, not stale state
+    float lBack = 0.0f, rBack = 0.0f;
+    sw.renderSample(lBack, rBack);
+    const float reenterJump = std::abs(lBack - lPrev);
+    check(reenterJump < 0.03f, "HPF step switch clears bassShelf_ state");
+    std::printf("[PASS] testHpfStep0FrequencyResponse (reenterJump=%.4f)\n", reenterJump);
+}
+
+void testFastTanhAndResonantSweep() {
+    double maxErr = 0.0;
+    float prev = static_cast<float>(aj2::dsp_detail::fastTanh(-10.0));
+    bool mono = true;
+    for (int i = -10000; i <= 10000; ++i) {
+        const double x = static_cast<double>(i) * 0.001;
+        const double y = aj2::dsp_detail::fastTanh(x);
+        maxErr = std::max(maxErr, std::abs(y - std::tanh(x)));
+        const float yf = static_cast<float>(y);
+        if (i > -10000 && yf < prev)
+            mono = false;
+        prev = yf;
+    }
+    check(maxErr < 1e-6, "fastTanh error < 1e-6 across [-10, 10]");
+    check(mono, "fastTanh is monotonic across [-10, 10] incl. |x|=2.5");
+
+    // High-drive resonant sweep at max resonance (kRes = 3.84) crosses |x|=2.5 cleanly.
+    aj2::Aj2Analog vcf;
+    vcf.setSampleRate(48000.0);
+    vcf.setUseDirectFreq(true);
+    vcf.setDirectVoiceFreqHz(0, 110.0);
+    vcf.writeDcoReg(0x0E, 0x04);
+    vcf.writeDcoReg(0x0F, 0x1C); // saw + sub lvl 3 for high drive
+    vcf.writeLatch(0x2F);
+    writeDac(vcf, 6, 4095);
+    writeDac(vcf, 7, 0);
+    writeDac(vcf, 8, 4095);
+    writeDac(vcf, 14, 3048);
+    float maxJump = 0.0f;
+    float last = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+        const uint16_t cut = static_cast<uint16_t>(800 + (i * 2800) / 4800);
+        writeDac(vcf, 0, cut);
+        float l = 0.0f, r = 0.0f;
+        vcf.renderSample(l, r);
+        check(std::isfinite(l) && std::abs(l) <= 1.0f, "Resonant VCF sweep stays finite and bounded");
+        if (i > 0)
+            maxJump = std::max(maxJump, std::abs(l - last));
+        last = l;
+    }
+    check(maxJump < 0.75f, "Resonant VCF sweep remains smooth");
+    // Ensure silence after removing excitation at max resonance.
+    vcf.writeDcoReg(0x0E, 0x00);
+    vcf.writeDcoReg(0x0F, 0x10);
+    measureRms(vcf, 24000);
+    check(measureRms(vcf, 4800) < 1e-3, "Resonant VCF does not self-oscillate after high-drive sweep");
+    std::printf("[PASS] testFastTanhAndResonantSweep (maxErr=%.2e, maxJump=%.3f)\n", maxErr, maxJump);
+}
+
+void testVolCvHeadroom() {
+    auto rmsForVolDac = [](uint16_t dac14) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(48000.0);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, 220.0);
+        a.writeDcoReg(0x0E, 0x01);
+        a.writeDcoReg(0x0F, 0x10);
+        a.writeLatch(0x2F);
+        writeDac(a, 0, 4095);
+        writeDac(a, 6, 0);
+        writeDac(a, 7, 0);
+        writeDac(a, 8, 1024); // keep well below hard clamp so gain step is exact
+        writeDac(a, 14, dac14);
+        measureRms(a, 2400);
+        return measureRms(a, 4800);
+    };
+    const double rNom = rmsForVolDac(3048); // 0xBE8
+    const double rMax = rmsForVolDac(4095); // 0xFFF
+    const double gainDb = 20.0 * std::log10(rMax / std::max(1e-12, rNom));
+    check(std::abs(gainDb - 2.565) < 0.08, "DAC ch 14 3048 -> 4095 boosts output by ~+2.56 dB");
+    std::printf("[PASS] testVolCvHeadroom (%.3f -> %.3f, %+.2f dB)\n", rNom, rMax, gainDb);
+}
+
 void testChorusSampleRates() {
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         aj2::Aj2Analog a;
@@ -224,6 +362,9 @@ int main() {
     testHd44780();
     testDcoWaveforms();
     testHpfAndVcf();
+    testHpfStep0FrequencyResponse();
+    testFastTanhAndResonantSweep();
+    testVolCvHeadroom();
     testChorusSampleRates();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);

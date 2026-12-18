@@ -14,13 +14,7 @@ inline float flushDenormal(float x) noexcept {
 }
 
 inline float fastTanhF(float x) noexcept {
-    if (x >= 10.0f) return 1.0f;
-    if (x <= -10.0f) return -1.0f;
-    if (std::abs(x) <= 2.5f) {
-        const float x2 = x * x;
-        return x * (27.0f + x2) / (27.0f + 9.0f * x2);
-    }
-    return std::tanh(x);
+    return static_cast<float>(dsp_detail::fastTanh(static_cast<double>(x)));
 }
 
 inline float blepKernel(double ph, double edge, double dt) noexcept {
@@ -192,7 +186,22 @@ void Aj2Analog::updateCoefficients() noexcept {
     vcaAlpha_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.0018 * sampleRate_)));
     hpfAlpha2_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 225.7 / sampleRate_));
     hpfAlpha3_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 720.5 / sampleRate_));
-    bassShelf_.setLowShelf(68.0, 4.2, sampleRate_);
+    // JU-2 schematic (7616111000) HPF Step 0: IC3b inverting T-network (R18=47k, R19=10k, R11=27k, C7=0.1uF).
+    // H0(s) = (84k + s*27) / (37k + s*27): DC +7.12 dB, pole 218.10 Hz, zero 495.15 Hz.
+    constexpr double kR18 = 47000.0;
+    constexpr double kR19 = 10000.0;
+    constexpr double kR11 = 27000.0;
+    constexpr double kC7 = 0.1e-6;
+    constexpr double kNumDc = kR11 + kR19 + kR18;
+    constexpr double kDenDc = kR11 + kR19;
+    constexpr double kTau = kR11 * kR19 * kC7;
+    const double kBil = 2.0 * sampleRate_;
+    const double a0 = kDenDc + kBil * kTau;
+    bassShelf_.b0 = (kNumDc + kBil * kTau) / a0;
+    bassShelf_.b1 = (kNumDc - kBil * kTau) / a0;
+    bassShelf_.b2 = 0.0;
+    bassShelf_.a1 = (kDenDc - kBil * kTau) / a0;
+    bassShelf_.a2 = 0.0;
     dcR_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 10.0 / sampleRate_));
     noiseSrScale_ = static_cast<float>(std::sqrt(sampleRate_ / 48000.0));
 }
@@ -305,6 +314,7 @@ float Aj2Analog::processGlobalHpf(float x, int step) noexcept {
         hpfPrevOut_ = 0.0f;
         return static_cast<float>(bassShelf_.process(static_cast<double>(x)));
     }
+    bassShelf_.reset();
     if (step == 1) {
         hpfPrevIn_ = 0.0f;
         hpfPrevOut_ = 0.0f;
@@ -329,7 +339,8 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
     // DAC ch 7 is inverted VCA Level attenuation CV (0x000 = max level, 0xFFF = silent).
     const float vcaLvlNorm = 1.0f - static_cast<float>(sh_[7]) * kInv4095;
     const float vcaLvlTarget = vcaLvlNorm * (0.25f + 0.75f * vcaLvlNorm);
-    const float volCvTarget = std::min(1.0f, static_cast<float>(sh_[14]) * (1.0f / 3048.0f));
+    // v2.5U ROM uses 0xBE8 (3048) for max volume at zero aftertouch; 0xBE9..0xFFF is VCA Aftertouch (+2.56 dB).
+    const float volCvTarget = static_cast<float>(sh_[14]) * (1.0f / 3048.0f);
     const double chorusLfoCv = static_cast<double>(sh_[15]) * static_cast<double>(kInv4095);
 
     resSm_ += (resTarget - resSm_) * shAlpha_;

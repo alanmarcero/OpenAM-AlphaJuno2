@@ -102,6 +102,7 @@ private:
     int ctrlInterval_ = 16; // ~3 kHz control rate (smoother than hardware 250 Hz, very fast)
 
     double lfoPhase_ = 0.0;
+    double lfoDelaySec_ = 0.0;
     double lfoDelayEnv_ = 0.0;
     bool anyKeyHeld_ = false;
     double pwmPhase_ = 0.0;

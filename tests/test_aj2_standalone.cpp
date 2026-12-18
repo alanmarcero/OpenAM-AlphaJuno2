@@ -140,6 +140,85 @@ int main() {
         check(eng.analog().voiceTelemetry(0).vcfCv > cv0 + 0.15f, "Tone Modify Brilliance opens VCF");
     }
 
+    // AJ2-001: VCA Aftertouch (p23) raises DAC ch 14 from 3048 (0xBE8) to 4095 (0xFFF) at default midiVol=1.0
+    {
+        aj2::Aj2StandaloneEngine eng;
+        eng.setSampleRate(48000.0);
+        eng.setParamSysex(aj2::kDcoPulse, 1);
+        eng.setParamSysex(aj2::kVcfFreq, 127);
+        eng.setParamSysex(aj2::kVcaLevel, 50); // keep below output clamp
+        eng.setParamSysex(aj2::kVcaEnvMode, 1); // gate mode
+        eng.setParamSysex(aj2::kVcaAfter, 120);
+        eng.setParamSysex(aj2::kChorusOn, 0);
+        eng.noteOn(60, 100);
+        auto runRms = [&](int n) {
+            double sq = 0.0;
+            float pk = 0.0f;
+            for (int i = 0; i < n; ++i) {
+                float l = 0.0f, r = 0.0f;
+                eng.renderSample(l, r);
+                check(std::isfinite(l) && std::isfinite(r), "VCA AT sample finite");
+                sq += 0.5 * (double(l) * l + double(r) * r);
+                pk = std::max(pk, std::max(std::abs(l), std::abs(r)));
+            }
+            check(pk <= 1.0f, "VCA AT peak <= 1.0");
+            return std::sqrt(sq / n);
+        };
+        runRms(2400);
+        const uint16_t dac0 = eng.analog().shChannel(14);
+        const double rms0 = runRms(4800);
+        eng.setAftertouch(64.0f / 127.0f);
+        runRms(2400);
+        const uint16_t dacMid = eng.analog().shChannel(14);
+        eng.setAftertouch(1.0f);
+        runRms(2400);
+        const uint16_t dac1 = eng.analog().shChannel(14);
+        const double rms1 = runRms(4800);
+        check(dac0 == 3048, "Default midiVol=1.0, AT=0 gives DAC ch 14 = 3048 (0xBE8)");
+        check(dacMid == 4008, "p23=120, AT=64/127 gives DAC ch 14 = 4008 (0xFA8)");
+        check(dac1 == 4095, "p23=120, AT=1.0 gives DAC ch 14 = 4095 (0xFFF)");
+        check(rms1 > rms0 * 1.25, "VCA Aftertouch increases RMS at default midiVol=1.0");
+        std::printf("[INFO] VCA AT: dac=%u/%u/%u rms=%.4f->%.4f\n", dac0, dacMid, dac1, rms0, rms1);
+    }
+
+    // AJ2-004: LFO delay spans ~0..30 s (not capped at 9 s)
+    {
+        auto measureVcfCvSpan = [](uint8_t p25, double startSec, double durSec) {
+            aj2::Aj2StandaloneEngine eng;
+            const double sr = 8000.0;
+            eng.setSampleRate(sr);
+            eng.setParamSysex(aj2::kChorusOn, 0);
+            eng.setParamSysex(aj2::kLfoRate, 100);
+            eng.setParamSysex(aj2::kLfoDelay, p25);
+            eng.setParamSysex(aj2::kVcfFreq, 64);
+            eng.setParamSysex(aj2::kVcfEnv, 0);
+            eng.setParamSysex(aj2::kVcfLfo, 127);
+            eng.setParamSysex(aj2::kVcaEnvMode, 1);
+            eng.noteOn(60, 100);
+            const int nStart = static_cast<int>(sr * startSec);
+            const int nDur = static_cast<int>(sr * durSec);
+            for (int i = 0; i < nStart; ++i) { float l, r; eng.renderSample(l, r); }
+            float lo = 1.0f, hi = 0.0f;
+            for (int i = 0; i < nDur; ++i) {
+                float l, r; eng.renderSample(l, r);
+                const float cv = eng.analog().voiceTelemetry(0).vcfCv;
+                lo = std::min(lo, cv);
+                hi = std::max(hi, cv);
+            }
+            return hi - lo;
+        };
+        const float span0 = measureVcfCvSpan(0, 0.015, 0.25);
+        const float span64Early = measureVcfCvSpan(64, 0.05, 0.20);
+        const float span64Late = measureVcfCvSpan(64, 0.80, 0.25);
+        const float span127At9s = measureVcfCvSpan(127, 9.2, 0.40);
+        const float span127Full = measureVcfCvSpan(127, 31.2, 0.40);
+        check(span0 > 0.30f, "LFO delay p25=0 engages immediately");
+        check(span64Early < 0.05f && span64Late > 0.30f, "LFO delay p25=64 waits ~0.36..0.72 s");
+        check(span127At9s < 0.05f && span127Full > 0.30f, "LFO delay p25=127 waits ~30 s (past old 9 s cap)");
+        std::printf("[INFO] LFO delay spans: p0=%.3f p64=%.3f/%.3f p127=%.3f/%.3f\n",
+                    span0, span64Early, span64Late, span127At9s, span127Full);
+    }
+
     std::printf("[PASS] test_aj2_standalone\n");
     return gFailures > 0 ? 1 : 0;
 }

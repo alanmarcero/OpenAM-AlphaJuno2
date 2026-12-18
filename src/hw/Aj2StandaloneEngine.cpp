@@ -36,6 +36,7 @@ void Aj2StandaloneEngine::reset() noexcept {
         v = Voice{};
     voiceAgeCounter_ = 0;
     lfoPhase_ = 0.0;
+    lfoDelaySec_ = 0.0;
     lfoDelayEnv_ = 0.0;
     anyKeyHeld_ = false;
     pwmPhase_ = 0.0;
@@ -187,8 +188,10 @@ void Aj2StandaloneEngine::noteOn(int midiNote, int velocity) noexcept {
         noteOff(midiNote);
         return;
     }
-    if (!anyKeyHeld_)
+    if (!anyKeyHeld_) {
+        lfoDelaySec_ = 0.0;
         lfoDelayEnv_ = 0.0;
+    }
     anyKeyHeld_ = true;
     const int base = std::clamp(midiNote + keyTranspose_ + (octDown_ ? -12 : 0), 12, 115);
     if (!chordOn_) {
@@ -267,9 +270,15 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
     lfoPhase_ += lfoHz * dtSec;
     if (lfoPhase_ >= 1.0) lfoPhase_ -= std::floor(lfoPhase_);
     const int lfoDlyVal = static_cast<int>(tone_.params[kLfoDelay]);
-    const double dlySec = (lfoDlyVal == 0) ? 0.001 : 0.015 * std::pow(600.0, static_cast<double>(lfoDlyVal) / 127.0);
-    if (anyKeyHeld_)
-        lfoDelayEnv_ = std::min(1.0, lfoDelayEnv_ + dtSec / dlySec);
+    // Service Notes 0..30 s delay plus ROM-matched fade-in capped at 1.024 s.
+    const double waitSec = 0.004 * std::pow(7500.0, static_cast<double>(lfoDlyVal) / 127.0);
+    const double fadeSec = std::min(1.024, waitSec);
+    if (anyKeyHeld_) {
+        lfoDelaySec_ = std::min(waitSec + fadeSec, lfoDelaySec_ + dtSec);
+        lfoDelayEnv_ = (lfoDelaySec_ <= waitSec)
+            ? 0.0
+            : std::min(1.0, (lfoDelaySec_ - waitSec) / fadeSec);
+    }
     const double lfoTri = (triangle01(lfoPhase_) * 2.0 - 1.0) * lfoDelayEnv_;
 
     // Dedicated PWM LFO (PWM RATE == 0 -> static manual PW = p14 << 1, matching ROM 0x0CC3)
@@ -298,8 +307,12 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
     const double vcaLvlNorm = static_cast<double>(tone_.params[kVcaLevel]) / 127.0;
     const uint16_t vcaLvlDac = floatToDac12(1.0 - vcaLvlNorm);
     analog_.writeDac(dacDpl(7, vcaLvlDac), static_cast<uint8_t>(vcaLvlDac & 0xFF));
-    const double vcaAt = static_cast<double>(tone_.params[kVcaAfter] >> 3) / 15.0 * static_cast<double>(aftertouch_) * 0.45;
-    const uint16_t volDac = floatToDac12(std::clamp(static_cast<double>(midiVol_) * (1.0 + vcaAt * 0.3), 0.0, 1.0));
+    // Match v2.5U ROM additive DAC ch 14 scaling: min(0x7FFF, 0xC0*vol + (p23&0x78)*AT) >> 3.
+    const double volLv = static_cast<double>(midiVol_) * 127.0;
+    const double p23Step = static_cast<double>((tone_.params[kVcaAfter] >> 3) << 3);
+    const double atVal = static_cast<double>(aftertouch_) * 127.0;
+    const int volSum = std::min(0x7FFF, static_cast<int>(std::lround(192.0 * volLv + p23Step * atVal)));
+    const uint16_t volDac = static_cast<uint16_t>(std::clamp(volSum >> 3, 0, 4095));
     analog_.writeDac(dacDpl(14, volDac), static_cast<uint8_t>(volDac & 0xFF));
 
     static constexpr double kRangeSt[4] = { 12.0, 0.0, -12.0, -24.0 };

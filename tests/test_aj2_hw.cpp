@@ -209,6 +209,57 @@ int main(int argc, char** argv) {
     check(hooverPeak > 0.01f, "What the Hoover produces audio");
     const uint8_t noteLowOff[3] = { 0x80, 48, 0 };
     board.sendMidiMessage(noteLowOff, 3);
+    board.runMs(120.0);
+
+    // AJ2-001: Verify VCA Aftertouch (p23) lifts DAC ch 14 above 0xBE8 and increases output RMS in ROM mode
+    {
+        const auto iprVcaAfter = aj2::encodeIpr(aj2::kVcaAfter, 120, 0);
+        const auto iprVcfAfter = aj2::encodeIpr(aj2::kVcfAfter, 0, 0);
+        const auto iprDcoAfter = aj2::encodeIpr(aj2::kDcoAfter, 0, 0);
+        const auto iprDcoEnv = aj2::encodeIpr(aj2::kDcoEnv, 0, 0);
+        const auto iprVcfEnv = aj2::encodeIpr(aj2::kVcfEnv, 0, 0);
+        const auto iprVcfLfo = aj2::encodeIpr(aj2::kVcfLfo, 0, 0);
+        const auto iprDcoLfo = aj2::encodeIpr(aj2::kDcoLfo, 0, 0);
+        const auto iprChorus = aj2::encodeIpr(aj2::kChorusOn, 0, 0);
+        const auto iprVcaLvl = aj2::encodeIpr(aj2::kVcaLevel, 40, 0);
+        const auto iprVcaMode = aj2::encodeIpr(aj2::kVcaEnvMode, 1, 0);
+        const auto iprVcfOpen = aj2::encodeIpr(aj2::kVcfFreq, 127, 0);
+        for (const auto& msg : { iprVcaAfter, iprVcfAfter, iprDcoAfter, iprDcoEnv, iprVcfEnv,
+                                 iprVcfLfo, iprDcoLfo, iprChorus, iprVcaLvl, iprVcaMode, iprVcfOpen }) {
+            board.sendMidiMessage(msg.data(), msg.size());
+        }
+        const uint8_t atZero[2] = { 0xD0, 0x00 };
+        board.sendMidiMessage(atZero, 2);
+        const uint8_t atNoteOn[3] = { 0x90, 60, 100 };
+        board.sendMidiMessage(atNoteOn, 3);
+        board.runMs(80.0);
+        const uint16_t vol0 = board.analog().shChannel(14);
+        double sq0 = 0.0;
+        for (int i = 0; i < 4800; ++i) {
+            float l = 0.0f, r = 0.0f;
+            board.renderSample(l, r);
+            sq0 += 0.5 * (double(l) * l + double(r) * r);
+        }
+        const double rms0 = std::sqrt(sq0 / 4800.0);
+
+        const uint8_t atMax[2] = { 0xD0, 0x7F };
+        board.sendMidiMessage(atMax, 2);
+        board.runMs(80.0);
+        const uint16_t vol1 = board.analog().shChannel(14);
+        double sq1 = 0.0;
+        for (int i = 0; i < 4800; ++i) {
+            float l = 0.0f, r = 0.0f;
+            board.renderSample(l, r);
+            sq1 += 0.5 * (double(l) * l + double(r) * r);
+        }
+        const double rms1 = std::sqrt(sq1 / 4800.0);
+        const uint8_t atNoteOff[3] = { 0x80, 60, 0 };
+        board.sendMidiMessage(atNoteOff, 3);
+        board.sendMidiMessage(atZero, 2);
+        std::printf("[INFO] ROM VCA AT: vol=0x%03X->0x%03X rms=%.4f->%.4f\n", vol0, vol1, rms0, rms1);
+        check(vol0 == 0xBE8 && vol1 > 0xBE8, "ROM channel pressure raises DAC ch 14 above 0xBE8");
+        check(rms1 > rms0 * 1.25, "ROM VCA aftertouch increases output RMS");
+    }
 
     // State save/restore round-trip (incl. M-64C)
     board.cartridge()[0x123] = 0x5A;
