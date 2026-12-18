@@ -1,0 +1,24 @@
+build/
+build-*/
+CMakeUserPresets.json
+.DS_Store
+Thumbs.db
+*.user
+*.suo
+*.log
+*.zip
+*.tar.gz
+*.pkg
+*.dmg
+*.wav
+# Never commit proprietary Roland EPROMs or cartridge images
+*.bin
+*.BIN
+*.rom
+*.ROM
+*.ram
+*.RAM
+*.epub
+roms/
+ROMs/
+dist/
