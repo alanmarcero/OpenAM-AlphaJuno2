@@ -168,6 +168,7 @@ void Aj2Analog::reset() noexcept {
         v.cachedVcfSm = -1.0f;
         v.cachedG = 0.0f;
         v.s1 = v.s2 = v.s3 = v.s4 = 0.0f;
+        v.acIn = v.acOut = 0.0f;
     }
     chorus_.reset();
 }
@@ -187,6 +188,8 @@ void Aj2Analog::updateCoefficients() noexcept {
     // JU-2 schematic HPF Steps 2/3: C5=0.015uF / C6=0.0047uF into R20=47k || R16/R17=1M.
     hpfAlpha2_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 236.36 / sampleRate_));
     hpfAlpha3_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 754.35 / sampleRate_));
+    // Per-voice C20=2.2uF into R23=12k + R24=100 AC-couples the DCO into the IR3R05 at 5.98 Hz.
+    acAlpha_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 5.98 / sampleRate_));
     // JU-2 schematic (7616111000) HPF Step 0: IC3b inverting T-network (R18=47k, R19=10k, R11=27k, C7=0.1uF).
     // H0(s) = (84k + s*27) / (37k + s*27): DC +7.12 dB, pole 218.10 Hz, zero 495.15 Hz.
     constexpr double kR18 = 47000.0;
@@ -366,7 +369,10 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
         if (v.vcaSm < 1e-6f && vcaTarget == 0.0f)
             v.vcaSm = 0.0f;
 
-        const float osc = renderDcoVoice(v, voiceFreqHz(i), pwNorm);
+        const float dco = renderDcoVoice(v, voiceFreqHz(i), pwNorm);
+        const float osc = flushDenormal(acAlpha_ * v.acOut + 0.5f * (1.0f + acAlpha_) * (dco - v.acIn));
+        v.acIn = dco;
+        v.acOut = osc;
 
         // IR3R05 24 dB/oct 4-pole ZDF OTA ladder (8 Hz .. 28 kHz)
         if (std::abs(v.vcfSm - v.cachedVcfSm) > 1e-6f) {

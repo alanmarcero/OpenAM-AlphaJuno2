@@ -77,6 +77,7 @@ private:
         float cachedVcfSm = -1.0f;
         float cachedG = 0.0f;
         float s1 = 0.0f, s2 = 0.0f, s3 = 0.0f, s4 = 0.0f;
+        float acIn = 0.0f, acOut = 0.0f;
         float cutoffTrim = 1.0f;
         float gainTrim = 1.0f;
     };
@@ -117,6 +118,7 @@ private:
     float hpfAlpha3_ = 0.91f;
     float hpfPrevIn_ = 0.0f;
     float hpfPrevOut_ = 0.0f;
+    float acAlpha_ = 0.9992f;
     dsp_detail::BiquadTdf2 bassShelf_;
     float dcR_ = 0.9985f;
     float dcInL_ = 0.0f, dcOutL_ = 0.0f;

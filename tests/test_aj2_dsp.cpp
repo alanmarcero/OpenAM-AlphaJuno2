@@ -342,6 +342,35 @@ void testClosedVcaKeepsVcfLive() {
     std::printf("[PASS] testClosedVcaKeepsVcfLive (maxDiff=%.4f, peak=%.4f)\n", maxDiff, peak);
 }
 
+void testVcfInputCouplingBlocksDcoDc() {
+    // C20=2.2uF into R23=12k + R24=100 AC-couples each DCO output into the IR3R05 (5.98 Hz).
+    // A narrow pulse then reaches the VCA without DC, so opening the VCA does not thump.
+    aj2::Aj2Analog a;
+    a.setSampleRate(48000.0);
+    a.setUseDirectFreq(true);
+    a.setDirectVoiceFreqHz(0, 200.0);
+    a.writeDcoReg(0x0C, 254);  // narrowest pulse: 0.88 of full scale is DC
+    a.writeDcoReg(0x0E, 0x03); // pulse 3 only
+    a.writeDcoReg(0x0F, 0x10); // 8'
+    a.writeLatch(0x2F);
+    writeDac(a, 0, 4095);
+    writeDac(a, 7, 0);
+    writeDac(a, 14, 3048);
+    measureRms(a, 24000); // VCA closed while C20 settles
+    writeDac(a, 8, 2048);
+    double sum = 0.0, sumSq = 0.0;
+    for (int i = 0; i < 2400; ++i) { // first 10 periods after the VCA opens
+        float l = 0.0f, r = 0.0f;
+        a.renderSample(l, r);
+        sum += l;
+        sumSq += static_cast<double>(l) * l;
+    }
+    const double mean = sum / 2400.0;
+    const double rms = std::sqrt(sumSq / 2400.0);
+    check(std::abs(mean) < 0.05 * rms, "DCO DC does not reach the VCA");
+    std::printf("[PASS] testVcfInputCouplingBlocksDcoDc (mean=%.4f, rms=%.4f)\n", mean, rms);
+}
+
 void testVolCvHeadroom() {
     auto rmsForVolDac = [](uint16_t dac14) {
         aj2::Aj2Analog a;
@@ -521,6 +550,7 @@ int main() {
     testHpfStep0FrequencyResponse();
     testFastTanhAndResonantSweep();
     testClosedVcaKeepsVcfLive();
+    testVcfInputCouplingBlocksDcoDc();
     testVolCvHeadroom();
     testChorusSampleRates();
     testChorusWetHighPass();
