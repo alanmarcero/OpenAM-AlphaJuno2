@@ -333,9 +333,12 @@ float Aj2Analog::processGlobalHpf(float x, int step) noexcept {
 }
 
 void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
-    // Advance shared 23-bit MB87123 noise LFSR once per sample.
-    const uint32_t bit = ((noiseLfsr_ >> 0) ^ (noiseLfsr_ >> 5)) & 1u;
-    noiseLfsr_ = (noiseLfsr_ >> 1) | (bit << 22);
+    // Shift the shared 23-bit MB87123 noise LFSR 16 bits per sample, so each 16-bit noise word is new.
+    // One shift per sample gave x[n+1] ~ x[n] / 2, which tied the noise color to the sample rate.
+    for (int k = 0; k < 16; ++k) {
+        const uint32_t bit = ((noiseLfsr_ >> 0) ^ (noiseLfsr_ >> 5)) & 1u;
+        noiseLfsr_ = (noiseLfsr_ >> 1) | (bit << 22);
+    }
     if (noiseLfsr_ == 0) noiseLfsr_ = 0x7FFFFFu;
     cachedNoise_ = static_cast<float>(static_cast<int32_t>(noiseLfsr_ & 0xFFFFu) - 32768) * (1.0f / 32768.0f);
 

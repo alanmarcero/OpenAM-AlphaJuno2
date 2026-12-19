@@ -510,6 +510,53 @@ void testChorusPostBbdResponse() {
     std::printf("[PASS] testChorusPostBbdResponse\n");
 }
 
+void testNoiseSampleRateInvariance() {
+    // noiseSrScale_ keeps the noise density per Hz fixed only if the noise is white at every sample rate.
+    auto bandRatioDb = [](double sr) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(sr);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, 220.0);
+        a.writeDcoReg(0x0E, 0x00); // no pulse, saw or sub
+        a.writeDcoReg(0x0F, 0x13); // 8', noise level 3
+        a.writeLatch(0x2F);
+        writeDac(a, 0, 4095);
+        writeDac(a, 6, 0);
+        writeDac(a, 7, 0);
+        writeDac(a, 8, 2048);
+        writeDac(a, 14, 3048);
+        measureRms(a, static_cast<int>(sr * 0.2));
+        constexpr int kN = 2048;
+        std::vector<float> seg(kN);
+        double lo = 0.0, hi = 0.0;
+        for (int s = 0; s < 256; ++s) {
+            for (auto& x : seg) {
+                float r = 0.0f;
+                a.renderSample(x, r);
+            }
+            for (int k = 0; k < 16; ++k) {
+                for (const double f : { 500.0 + 31.25 * k, 3000.0 + 62.5 * k }) {
+                    double re = 0.0, im = 0.0;
+                    for (int i = 0; i < kN; ++i) {
+                        const double w = 2.0 * aj2::dsp_detail::kPi * f * i / sr;
+                        re += seg[static_cast<size_t>(i)] * std::cos(w);
+                        im += seg[static_cast<size_t>(i)] * std::sin(w);
+                    }
+                    (f < 2000.0 ? lo : hi) += re * re + im * im;
+                }
+            }
+        }
+        return 10.0 * std::log10(hi / lo);
+    };
+    const double r48 = bandRatioDb(48000.0);
+    for (const double sr : { 44100.0, 96000.0, 192000.0 }) {
+        const double r = bandRatioDb(sr);
+        std::printf("[INFO] noise 3-4 kHz vs 0.5-1 kHz: %.0f Hz %+.2f dB, 48 kHz %+.2f dB\n", sr, r, r48);
+        check(std::abs(r - r48) < 0.5, "Noise spectrum does not depend on the sample rate");
+    }
+    std::printf("[PASS] testNoiseSampleRateInvariance\n");
+}
+
 void testChorusDryLevel() {
     // Q6 switches only the wet return. The dry path stays at R21/R22 = 1 with chorus on.
     auto fundamentalAmp = [](uint8_t latch) {
@@ -556,6 +603,7 @@ int main() {
     testChorusWetHighPass();
     testChorusPostBbdResponse();
     testChorusDryLevel();
+    testNoiseSampleRateInvariance();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);
         return 1;
