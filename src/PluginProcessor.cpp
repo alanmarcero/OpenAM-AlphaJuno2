@@ -703,6 +703,11 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             holdPedal_ = down;
             board_.setHoldPedal(down);
             standalone_.setHoldPedal(down);
+            // The firmware also holds on a MIDI CC 64, so it gets the inverted state, not the raw value.
+            const uint8_t hold[3] = { msg.getRawData()[0], 64, static_cast<uint8_t>(down ? 127 : 0) };
+            if (board_.isRomLoaded())
+                board_.sendMidiMessage(hold, 3);
+            return;
         }
         if (cc == 65) { standalone_.setPortamentoOn(val >= 64); }
         if (cc == 120 || cc == 123) { sendPanicLocked(); return; }

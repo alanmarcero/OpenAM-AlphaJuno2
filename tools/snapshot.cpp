@@ -505,6 +505,16 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     proc.processBlockBypassed(buf, mb);
     check(tailPeak(proc) < 1e-4f, "A note-on kept from a lock miss does not sound after a bypass" + mode);
 
+    auto settings = proc.getExtendedSettings();
+    settings.rt.sustainInverted = true;
+    proc.applyExtendedSettings(settings);
+    const float invertedPeak = playThenTail(
+        proc, { { 0, cc(64, 0) }, { 10, on(60, 1) }, { 4800, off(60, 1) }, { 9600, cc(64, 127) }, { 12000, on(62, 1) }, { 14400, off(62, 1) } },
+        512);
+    check(invertedPeak < 1e-4f, "An inverted sustain pedal releases the note" + mode + ", peak " + std::to_string(invertedPeak));
+    settings.rt.sustainInverted = false;
+    proc.applyExtendedSettings(settings);
+
     const auto heldNoteHz = [&proc] {
         float hz = 0.0f;
         for (const auto& v : proc.getUiSnapshot().voices)
