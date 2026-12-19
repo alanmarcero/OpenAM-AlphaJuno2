@@ -305,6 +305,43 @@ void testFastTanhAndResonantSweep() {
     std::printf("[PASS] testFastTanhAndResonantSweep (maxErr=%.2e, maxJump=%.3f)\n", maxErr, maxJump);
 }
 
+void testClosedVcaKeepsVcfLive() {
+    // The DCO keeps driving the IR3R05 VCF while the VCA is closed, so a note opens on a live filter.
+    // Reference: the same voice held at 1 LSB of VCA CV, which never goes idle.
+    auto openVca = [](uint16_t closedVca) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(48000.0);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, 220.0);
+        a.writeDcoReg(0x0E, 0x04); // saw 1
+        a.writeDcoReg(0x0F, 0x10); // 8'
+        a.writeLatch(0x2F);
+        writeDac(a, 0, 2000);
+        writeDac(a, 6, 3000);
+        writeDac(a, 7, 0);
+        writeDac(a, 8, closedVca);
+        writeDac(a, 14, 3048);
+        measureRms(a, 9600);
+        a.writeDcoReg(0x0D, 0x00); // same DCO phase in both runs
+        writeDac(a, 8, 2048);
+        std::vector<float> out(960);
+        for (auto& s : out) {
+            float r = 0.0f;
+            a.renderSample(s, r);
+        }
+        return out;
+    };
+    const auto idle = openVca(0);
+    const auto live = openVca(1);
+    float maxDiff = 0.0f, peak = 0.0f;
+    for (size_t i = 0; i < idle.size(); ++i) {
+        maxDiff = std::max(maxDiff, std::abs(idle[i] - live[i]));
+        peak = std::max(peak, std::abs(live[i]));
+    }
+    check(maxDiff < 0.01f * peak, "Closed-VCA voice keeps its VCF state live");
+    std::printf("[PASS] testClosedVcaKeepsVcfLive (maxDiff=%.4f, peak=%.4f)\n", maxDiff, peak);
+}
+
 void testVolCvHeadroom() {
     auto rmsForVolDac = [](uint16_t dac14) {
         aj2::Aj2Analog a;
@@ -483,6 +520,7 @@ int main() {
     testHpfAndVcf();
     testHpfStep0FrequencyResponse();
     testFastTanhAndResonantSweep();
+    testClosedVcaKeepsVcfLive();
     testVolCvHeadroom();
     testChorusSampleRates();
     testChorusWetHighPass();

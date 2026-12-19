@@ -362,11 +362,9 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
         const float vcaTarget = static_cast<float>(sh_[static_cast<size_t>(8 + i)]) * kInv4095;
         v.vcfSm += (vcfTarget - v.vcfSm) * shAlpha_;
         v.vcaSm += (vcaTarget - v.vcaSm) * vcaAlpha_;
-        if (v.vcaSm < 1e-6f && vcaTarget == 0.0f) {
+        // The DCO keeps driving the VCF while the VCA is closed, so the ladder keeps running.
+        if (v.vcaSm < 1e-6f && vcaTarget == 0.0f)
             v.vcaSm = 0.0f;
-            v.s1 = v.s2 = v.s3 = v.s4 = 0.0f;
-            continue;
-        }
 
         const float osc = renderDcoVoice(v, voiceFreqHz(i), pwNorm);
 
