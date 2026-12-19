@@ -197,8 +197,15 @@ public:
         preLpAlpha_ = 1.0 - std::exp(-2.0 * dsp_detail::kPi * 8800.0 / osSampleRate_);
         // Chorus board wet return: C21=0.047uF into R32=100k || (R30 + R24)=49k is a 1-pole 102.97 Hz HPF.
         const double kHpf = std::tan(dsp_detail::kPi * 102.97 / sampleRate_);
+        // Post-BBD IC4a Sallen-Key with R46 || R47, R42 and C30: 8877.07 Hz Q=1.7992 pair and a 26118.91 Hz pole.
+        // IC3a wet input: R30/C17/R24 pole at 11109.11 Hz and R21/C12 pole at 10261.44 Hz (one Q=0.4996 biquad).
+        const double kIc4aPole = std::tan(dsp_detail::kPi * 26118.91 / osSampleRate_);
         for (auto& b : bbd_) {
-            b.reconLp.setLowPass(10200.0, 0.78, osSampleRate_);
+            b.reconLp.setLowPass(8877.07, 1.7992, osSampleRate_);
+            b.ic4aPoleLp.b0 = kIc4aPole / (1.0 + kIc4aPole);
+            b.ic4aPoleLp.b1 = b.ic4aPoleLp.b0;
+            b.ic4aPoleLp.a1 = (kIc4aPole - 1.0) / (kIc4aPole + 1.0);
+            b.ic3aLp.setLowPass(10677.0, 0.4996, osSampleRate_);
             b.coupHpf.b0 = 1.0 / (1.0 + kHpf);
             b.coupHpf.b1 = -b.coupHpf.b0;
             b.coupHpf.a1 = (kHpf - 1.0) / (kHpf + 1.0);
@@ -224,6 +231,8 @@ public:
             b.clockPhase = 0.0;
             b.curOut = 0.0;
             b.reconLp.reset();
+            b.ic4aPoleLp.reset();
+            b.ic3aLp.reset();
             b.downsampler.reset();
             b.coupHpf.reset();
         }
@@ -291,7 +300,7 @@ public:
                 auto& b = bbd_[static_cast<size_t>(i)];
                 const double boxcar = stepMn3009Line(b, prevBbdIn, bbdIn, clkInc[i], invClkInc[i]);
                 const double hiss = nextBipolarNoise(b.noiseState) * hissAmp_;
-                lineSub[i][sub] = b.reconLp.process(boxcar + hiss);
+                lineSub[i][sub] = b.ic3aLp.process(b.ic4aPoleLp.process(b.reconLp.process(boxcar + hiss)));
             }
         }
 
@@ -314,6 +323,8 @@ private:
         double curOut = 0.0;
         uint32_t noiseState = 0x13579BDFu;
         dsp_detail::BiquadTdf2 reconLp;
+        dsp_detail::BiquadTdf2 ic4aPoleLp;
+        dsp_detail::BiquadTdf2 ic3aLp;
         dsp_detail::HalfbandCascade downsampler;
         dsp_detail::BiquadTdf2 coupHpf;
     };

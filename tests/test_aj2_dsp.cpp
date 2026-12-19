@@ -392,6 +392,47 @@ void testChorusWetHighPass() {
     std::printf("[PASS] testChorusWetHighPass\n");
 }
 
+void testChorusPostBbdResponse() {
+    // With zero input, only the BBD hiss reaches the wet output. The hiss enters before the post-BBD filters,
+    // so its spectrum is their response. Circuit: IC4a 8877.07 Hz Q=1.7992 pair and 26118.91 Hz pole,
+    // IC3a 11109.11 Hz and 10261.44 Hz poles, re 1 kHz. Tolerance 0.5 dB: 11 bins x 1000 segments.
+    static constexpr double kFreqs[5] = { 1000.0, 4000.0, 8000.0, 12000.0, 15000.0 };
+    static constexpr double kExpectedDb[5] = { 0.0, 0.31, 1.16, -8.91, -17.08 };
+    for (double sr : { 48000.0, 96000.0 }) {
+        aj2::BbdChorus c;
+        c.setSampleRate(sr);
+        const int seg = static_cast<int>(sr / 50.0);
+        std::vector<double> l(static_cast<size_t>(seg));
+        for (int i = 0; i < seg; ++i) {
+            double r = 0.0;
+            c.process(0.0, true, 0.5, l[static_cast<size_t>(i)], r);
+        }
+        double power[5] = {};
+        for (int s = 0; s < 1000; ++s) {
+            for (int i = 0; i < seg; ++i) {
+                double r = 0.0;
+                c.process(0.0, true, 0.5, l[static_cast<size_t>(i)], r);
+            }
+            for (int k = 0; k < 5; ++k) {
+                for (int j = -5; j <= 5; ++j) { // 11 bins, +-250 Hz
+                    const double w = 2.0 * aj2::dsp_detail::kPi * (kFreqs[k] + 50.0 * j) / sr;
+                    double re = 0.0, im = 0.0;
+                    for (int i = 0; i < seg; ++i) {
+                        re += l[static_cast<size_t>(i)] * std::cos(w * i);
+                        im += l[static_cast<size_t>(i)] * std::sin(w * i);
+                    }
+                    power[k] += re * re + im * im;
+                }
+            }
+        }
+        for (int k = 1; k < 5; ++k) {
+            const double db = 10.0 * std::log10(power[k] / power[0]);
+            check(std::abs(db - kExpectedDb[k]) <= 0.5, "Chorus post-BBD response matches IC4a + IC3a");
+        }
+    }
+    std::printf("[PASS] testChorusPostBbdResponse\n");
+}
+
 void testChorusDryLevel() {
     // Q6 switches only the wet return. The dry path stays at R21/R22 = 1 with chorus on.
     auto fundamentalAmp = [](uint8_t latch) {
@@ -434,6 +475,7 @@ int main() {
     testVolCvHeadroom();
     testChorusSampleRates();
     testChorusWetHighPass();
+    testChorusPostBbdResponse();
     testChorusDryLevel();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);
