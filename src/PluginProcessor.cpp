@@ -222,6 +222,7 @@ void OpenAlphaJuno2Processor::prepareToPlay(double sampleRate, int /*samplesPerB
     safetyLimiter_.setMasterVolumeDb(0.0f);
     setLatencySamples(suite::SafetyLimiter::latencyForMode(mode));
     midiOutFramer_.reset();
+    pendingMidi_.ensureSize(4096);
     refreshSnapshotLocked();
 }
 
@@ -817,6 +818,7 @@ void OpenAlphaJuno2Processor::processBlockBypassed(juce::AudioBuffer<float>& buf
     std::unique_lock<std::mutex> lock(boardMutex_, std::try_to_lock);
     if (!lock.owns_lock())
         return;
+    pendingMidi_.clear();
     sendPanicLocked();
     bypassReleased_ = true;
 }
@@ -828,13 +830,11 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
     buffer.clear();
 
     const int numSamples = buffer.getNumSamples();
-    if (numSamples <= 0 || buffer.getNumChannels() <= 0) {
-        midiMessages.clear();
-        return;
-    }
-
     std::unique_lock<std::mutex> lock(boardMutex_, std::try_to_lock);
-    if (!lock.owns_lock()) {
+    if (numSamples <= 0 || buffer.getNumChannels() <= 0 || !lock.owns_lock()) {
+        // Keep the events for the next rendered block, so a note-off is not lost.
+        for (const auto metadata : midiMessages)
+            pendingMidi_.addEvent(metadata.data, metadata.numBytes, 0);
         midiMessages.clear();
         return;
     }
@@ -873,6 +873,10 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
             if (outR != outL) outR[start + i] = r;
         }
     };
+
+    for (const auto metadata : pendingMidi_)
+        sendMidiToActiveEngineLocked(metadata.getMessage(), rt);
+    pendingMidi_.clear();
 
     int cursor = 0;
     for (const auto metadata : midiMessages) {

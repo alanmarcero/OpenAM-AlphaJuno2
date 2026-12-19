@@ -470,6 +470,41 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     const float bypassPeak = tailPeak(proc);
     check(bypassPeak < 1e-4f, "A note-off sent while bypassed releases the note" + mode + ", peak " + std::to_string(bypassPeak));
 
+    mb.clear();
+    mb.addEvent(on(60, 1), 0);
+    proc.processBlock(buf, mb);
+    mb.clear();
+    mb.addEvent(off(60, 1), 0);
+    {
+        auto guard = proc.acquireBoardLockForTest();
+        proc.processBlock(buf, mb);
+    }
+    const float lockMissPeak = tailPeak(proc);
+    check(lockMissPeak < 1e-4f, "A note-off in a block that misses the board lock releases the note" + mode + ", peak "
+                                    + std::to_string(lockMissPeak));
+
+    juce::AudioBuffer<float> emptyBuf(2, 0);
+    mb.clear();
+    mb.addEvent(on(60, 1), 0);
+    proc.processBlock(buf, mb);
+    mb.clear();
+    mb.addEvent(off(60, 1), 0);
+    proc.processBlock(emptyBuf, mb);
+    const float emptyBlockPeak = tailPeak(proc);
+    check(emptyBlockPeak < 1e-4f, "A note-off in a zero-sample block releases the note" + mode + ", peak "
+                                      + std::to_string(emptyBlockPeak));
+
+    mb.clear();
+    mb.addEvent(on(60, 1), 0);
+    {
+        auto guard = proc.acquireBoardLockForTest();
+        proc.processBlock(buf, mb);
+    }
+    mb.clear();
+    mb.addEvent(off(60, 1), 0);
+    proc.processBlockBypassed(buf, mb);
+    check(tailPeak(proc) < 1e-4f, "A note-on kept from a lock miss does not sound after a bypass" + mode);
+
     const auto heldNoteHz = [&proc] {
         float hz = 0.0f;
         for (const auto& v : proc.getUiSnapshot().voices)

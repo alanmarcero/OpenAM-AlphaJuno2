@@ -296,6 +296,7 @@ private:
     double sampleRate_ = 48000.0;
     bool hostWasPlaying_ = false;
     bool bypassReleased_ = false;
+    juce::MidiBuffer pendingMidi_;
     double midiClockPhase_ = 0.0;
     float lastCpuPct_ = 0.0f;
     bool demoFrozen_ = false;
