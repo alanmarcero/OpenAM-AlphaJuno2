@@ -365,7 +365,7 @@ void testChorusSampleRates() {
 
 void testChorusWetHighPass() {
     // Chorus board: C21=0.047uF into R32=100k || (R30 + R24)=49k is a 1-pole 102.97 Hz HPF.
-    auto wetAmp = [](double sr, double freqHz) {
+    auto wetAmp = [](double sr, double freqHz, double lfoCv) {
         aj2::BbdChorus c;
         c.setSampleRate(sr);
         const double w = 2.0 * aj2::dsp_detail::kPi * freqHz / sr;
@@ -374,7 +374,7 @@ void testChorusWetHighPass() {
         double re = 0.0, im = 0.0;
         for (int i = 0; i < settle + count; ++i) {
             double wetL = 0.0, wetR = 0.0;
-            c.process(0.05 * std::sin(w * i), true, 0.5, wetL, wetR); // below kIdleFloor: fixed compander gain
+            c.process(0.05 * std::sin(w * i), true, lfoCv, wetL, wetR); // below kIdleFloor: fixed compander gain
             if (i < settle)
                 continue;
             re += wetL * std::cos(w * i);
@@ -382,12 +382,23 @@ void testChorusWetHighPass() {
         }
         return std::hypot(re, im);
     };
+    // Pre-BBD chain re 1 kHz: -3.65/-8.63/-13.56/-20.06 dB. The wet sine also passes the post-BBD filters
+    // (8b76041) and the BBD hold at CV 0 (1.69 ms, 75.9 kHz clock). Tolerance 0.75 dB, and 1.5 dB at 15 kHz,
+    // where the bilinear warp of nine poles at the 176.4/192 kHz rate adds about 1 dB.
+    static constexpr double kPreFreqs[4] = { 8000.0, 10000.0, 12000.0, 15000.0 };
+    static constexpr double kPreExpectedDb[4] = { -2.66, -11.63, -22.83, -37.71 };
+    static constexpr double kPreTolDb[4] = { 0.75, 0.75, 0.75, 1.5 };
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
-        const double wet1k = wetAmp(sr, 1000.0);
-        const double db = 20.0 * std::log10(wetAmp(sr, 60.0) / wet1k);
+        const double wet1k = wetAmp(sr, 1000.0, 0.5);
+        const double db = 20.0 * std::log10(wetAmp(sr, 60.0, 0.5) / wet1k);
         check(std::abs(db + 5.91) <= 0.1, "Chorus wet HPF matches C21 / R32 || (R30 + R24)");
         // Gain = 2 * |X| / (sr * 0.05). Circuit: 0.913 mix level * 0.995 C21 HPF at 1 kHz.
         check(std::abs(40.0 * wet1k / sr - 0.908) <= 0.015, "Chorus wet return level matches the IC3a mix");
+        const double shortRef = wetAmp(sr, 1000.0, 0.0);
+        for (int k = 0; k < 4; ++k) {
+            const double dbPre = 20.0 * std::log10(wetAmp(sr, kPreFreqs[k], 0.0) / shortRef);
+            check(std::abs(dbPre - kPreExpectedDb[k]) <= kPreTolDb[k], "Chorus pre-BBD response matches R19/C16, IC5a, R44/C32");
+        }
     }
     std::printf("[PASS] testChorusWetHighPass\n");
 }

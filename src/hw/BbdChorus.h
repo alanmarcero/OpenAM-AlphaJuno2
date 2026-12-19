@@ -193,8 +193,10 @@ public:
         osFactor_ = dsp_detail::oversampleFactor(sampleRate_);
         osSampleRate_ = sampleRate_ * static_cast<double>(osFactor_);
         hissAmp_ = 0.00018 * std::sqrt(osSampleRate_ / 48000.0);
-        preLpBiquad_.setLowPass(9200.0, 0.92, osSampleRate_);
-        preLpAlpha_ = 1.0 - std::exp(-2.0 * dsp_detail::kPi * 8800.0 / osSampleRate_);
+        // Pre-BBD R19/C16 into the IC5a Sallen-Key (R29, R34, C20, C23): 7318.78 Hz Q=1.1092 pair and a 15766.55 Hz pole.
+        // R44/C32 adds 8841.94 Hz. The two real poles share one Q=0.4798 biquad.
+        preLpBiquad_.setLowPass(7318.78, 1.1092, osSampleRate_);
+        preLpPoles_.setLowPass(11807.07, 0.4798, osSampleRate_);
         // Chorus board wet return: C21=0.047uF into R32=100k || (R30 + R24)=49k is a 1-pole 102.97 Hz HPF.
         const double kHpf = std::tan(dsp_detail::kPi * 102.97 / sampleRate_);
         // Post-BBD IC4a Sallen-Key with R46 || R47, R42 and C30: 8877.07 Hz Q=1.7992 pair and a 26118.91 Hz pole.
@@ -237,7 +239,7 @@ public:
             b.coupHpf.reset();
         }
         preLpBiquad_.reset();
-        preLpOnePole_ = 0.0;
+        preLpPoles_.reset();
         compEnv_ = kIdleFloor;
         upsampler_.reset();
         lastBbdIn_ = 0.0;
@@ -291,9 +293,7 @@ public:
         upsampler_.upsample(compSig, osFactor_, subIn);
         double lineSub[2][4]{};
         for (int sub = 0; sub < osFactor_; ++sub) {
-            preLpOnePole_ += (subIn[sub] - preLpOnePole_) * preLpAlpha_;
-            if (std::abs(preLpOnePole_) < 1e-24) preLpOnePole_ = 0.0;
-            const double bbdIn = preLpBiquad_.process(preLpOnePole_);
+            const double bbdIn = preLpBiquad_.process(preLpPoles_.process(subIn[sub]));
             const double prevBbdIn = lastBbdIn_;
             lastBbdIn_ = bbdIn;
             for (int i = 0; i < 2; ++i) {
@@ -376,8 +376,7 @@ private:
     double hissAmp_ = 0.00036;
     std::array<Mn3009Line, 2> bbd_{};
     dsp_detail::BiquadTdf2 preLpBiquad_;
-    double preLpOnePole_ = 0.0;
-    double preLpAlpha_ = 0.25;
+    dsp_detail::BiquadTdf2 preLpPoles_;
     dsp_detail::HalfbandCascade upsampler_;
     double lastBbdIn_ = 0.0;
     double compEnv_ = kIdleFloor;
