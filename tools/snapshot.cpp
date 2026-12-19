@@ -458,6 +458,15 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     mb.addEvent(off(60, 1), 300);
     proc.processBlock(buf, mb);
     check(tailPeak(proc) < 1e-4f, "Note-off past the block end still releases the note" + mode);
+
+    mb.clear();
+    mb.addEvent(on(60, 1), 0);
+    proc.processBlock(buf, mb);
+    mb.clear();
+    mb.addEvent(off(60, 1), 0);
+    proc.processBlockBypassed(buf, mb);
+    const float bypassPeak = tailPeak(proc);
+    check(bypassPeak < 1e-4f, "A note-off sent while bypassed releases the note" + mode + ", peak " + std::to_string(bypassPeak));
 }
 
 } // namespace
