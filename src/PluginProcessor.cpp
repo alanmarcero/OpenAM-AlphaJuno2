@@ -796,8 +796,9 @@ void OpenAlphaJuno2Processor::sendPanicLocked() {
     standalone_.allNotesOff();
     if (board_.isRomLoaded()) {
         const uint8_t ch = board_.midiChannel();
-        const uint8_t msg[3] = { static_cast<uint8_t>(0xB0 | ch), 123, 0 };
-        board_.sendMidiMessage(msg, 3);
+        // The firmware keeps notes held by a MIDI CC 64 through CC 123, so release the pedal first.
+        const uint8_t msg[6] = { static_cast<uint8_t>(0xB0 | ch), 64, 0, static_cast<uint8_t>(0xB0 | ch), 123, 0 };
+        board_.sendMidiMessage(msg, 6);
     }
 }
 

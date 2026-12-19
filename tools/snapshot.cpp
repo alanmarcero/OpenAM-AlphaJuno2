@@ -436,6 +436,7 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
         { "sustain down, note on/off, sustain up at 63", { { 0, cc(64, 127) }, { 10, on(60, 1) }, { 4800, off(60, 1) }, { 9600, cc(64, 63) } } },
         { "sustain toggled while playing", pedalToggle },
         { "CC 123 with notes held on two channels", { { 0, on(60, 1) }, { 0, on(64, 2) }, { 9600, cc(123, 0) } } },
+        { "CC 123 while the sustain pedal is down", { { 0, cc(64, 127) }, { 10, on(60, 1) }, { 4800, off(60, 1) }, { 9600, cc(123, 0) } } },
     };
     float maxPeak = 0.0f;
     for (const auto& [name, events] : scenarios) {
