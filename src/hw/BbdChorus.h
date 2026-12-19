@@ -195,9 +195,13 @@ public:
         hissAmp_ = 0.00018 * std::sqrt(osSampleRate_ / 48000.0);
         preLpBiquad_.setLowPass(9200.0, 0.92, osSampleRate_);
         preLpAlpha_ = 1.0 - std::exp(-2.0 * dsp_detail::kPi * 8800.0 / osSampleRate_);
+        // Chorus board wet return: C21=0.047uF into R32=100k || (R30 + R24)=49k is a 1-pole 102.97 Hz HPF.
+        const double kHpf = std::tan(dsp_detail::kPi * 102.97 / sampleRate_);
         for (auto& b : bbd_) {
             b.reconLp.setLowPass(10200.0, 0.78, osSampleRate_);
-            b.coupHpf.setHighPass(24.0, 0.7071, sampleRate_);
+            b.coupHpf.b0 = 1.0 / (1.0 + kHpf);
+            b.coupHpf.b1 = -b.coupHpf.b0;
+            b.coupHpf.a1 = (kHpf - 1.0) / (kHpf + 1.0);
         }
         // Full-wave detector RC (IC1/C3 ~22 ms attack/release) and clickless JFET mute (~16 ms)
         detAlpha_ = 1.0 - std::exp(-1.0 / (0.022 * sampleRate_));

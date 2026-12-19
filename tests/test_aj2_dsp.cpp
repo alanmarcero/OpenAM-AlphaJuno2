@@ -363,6 +363,32 @@ void testChorusSampleRates() {
     std::printf("[PASS] testChorusSampleRates\n");
 }
 
+void testChorusWetHighPass() {
+    // Chorus board: C21=0.047uF into R32=100k || (R30 + R24)=49k is a 1-pole 102.97 Hz HPF.
+    auto wetAmp = [](double sr, double freqHz) {
+        aj2::BbdChorus c;
+        c.setSampleRate(sr);
+        const double w = 2.0 * aj2::dsp_detail::kPi * freqHz / sr;
+        const int settle = static_cast<int>(sr * 0.3);
+        const int count = static_cast<int>(sr); // whole periods of 60 Hz and 1 kHz
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < settle + count; ++i) {
+            double wetL = 0.0, wetR = 0.0;
+            c.process(0.05 * std::sin(w * i), true, 0.5, wetL, wetR); // below kIdleFloor: fixed compander gain
+            if (i < settle)
+                continue;
+            re += wetL * std::cos(w * i);
+            im += wetL * std::sin(w * i);
+        }
+        return std::hypot(re, im);
+    };
+    for (double sr : { 44100.0, 48000.0, 96000.0 }) {
+        const double db = 20.0 * std::log10(wetAmp(sr, 60.0) / wetAmp(sr, 1000.0));
+        check(std::abs(db + 5.91) <= 0.1, "Chorus wet HPF matches C21 / R32 || (R30 + R24)");
+    }
+    std::printf("[PASS] testChorusWetHighPass\n");
+}
+
 } // namespace
 
 int main() {
@@ -373,6 +399,7 @@ int main() {
     testFastTanhAndResonantSweep();
     testVolCvHeadroom();
     testChorusSampleRates();
+    testChorusWetHighPass();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);
         return 1;
