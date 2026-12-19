@@ -409,6 +409,46 @@ int main(int argc, char** argv) {
             runUiVerification(proc, outDir, outDir != juce::File{});
     }
 
+    if (testUi) {
+        // master_volume above 1.0 must ramp in per sample, not step at a block boundary.
+        OpenAlphaJuno2Processor ref, boosted;
+        for (auto* p : { &ref, &boosted }) {
+            p->setAutoDiscoverEnabled(false);
+            p->setTestStorageRoot(tmpRoot);
+            p->prepareToPlay(48000.0, 256);
+            p->apvts.getParameter("master_volume")->setValueNotifyingHost(1.0f / 1.5f);
+        }
+        juce::AudioBuffer<float> bufRef(2, 256), bufBoosted(2, 256);
+        juce::MidiBuffer mb;
+        float firstRatio = 0.0f;
+        double sumRef = 0.0, sumBoosted = 0.0;
+        for (int blk = 0; blk < 40; ++blk) {
+            if (blk == 20)
+                boosted.apvts.getParameter("master_volume")->setValueNotifyingHost(1.0f);
+            for (auto [p, buf] : { std::pair{ &ref, &bufRef }, std::pair{ &boosted, &bufBoosted } }) {
+                mb.clear();
+                if (blk == 0)
+                    mb.addEvent(juce::MidiMessage::noteOn(1, 60, uint8_t(40)), 0);
+                buf->clear();
+                p->processBlock(*buf, mb);
+            }
+            for (int i = 0; i < 256; ++i) {
+                const float r = bufRef.getSample(0, i);
+                const float b = bufBoosted.getSample(0, i);
+                if (blk == 20 && i < 8 && std::abs(r) > 1e-3f)
+                    firstRatio = std::max(firstRatio, b / r);
+                if (blk == 39 && std::abs(r) > 1e-3f && std::abs(r) < 0.05f) {
+                    sumRef += std::abs(r);
+                    sumBoosted += std::abs(b);
+                }
+            }
+        }
+        const double lateRatio = sumBoosted / std::max(1e-9, sumRef);
+        std::printf("[INFO] master_volume 1.0 -> 1.5: gain %.3f in the first 8 samples, %.3f after 400 ms\n", firstRatio, lateRatio);
+        check(firstRatio > 0.99f && firstRatio < 1.05f, "master_volume above 1.0 ramps in with no step at the block boundary");
+        check(std::abs(lateRatio - 1.5) < 0.01, "master_volume 1.5 gives 1.5x gain after the ramp");
+    }
+
     tmpRoot.deleteRecursively();
     if (gFails > 0) {
         std::fprintf(stderr, "OpenAlphaJuno2Shot finished with %d failure(s).\n", gFails);

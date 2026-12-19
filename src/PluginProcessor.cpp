@@ -872,13 +872,8 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
             midiOutFramer_.pushByteToMidiBuffer(tx, 0, midiMessages);
     }
 
-    const float extraGain = std::max(0.0f, midiCc_.valueFor("master_volume"));
-    if (extraGain > 1.0f) {
-        for (int i = 0; i < numSamples; ++i) {
-            outL[i] *= extraGain;
-            if (outR != outL) outR[i] *= extraGain;
-        }
-    }
+    // The engine takes master_volume up to 1.0. The limiter applies the rest with per-sample smoothing.
+    safetyLimiter_.setMasterVolumeDb(20.0f * std::log10(std::max(1.0f, midiCc_.valueFor("master_volume"))));
     safetyLimiter_.process(outL, outR, numSamples);
 
     if (board_.isRomLoaded() && ++romSyncDecim_ >= 12) {
