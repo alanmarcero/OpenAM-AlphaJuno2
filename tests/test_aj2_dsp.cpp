@@ -510,6 +510,32 @@ void testChorusPostBbdResponse() {
     std::printf("[PASS] testChorusPostBbdResponse\n");
 }
 
+void testChorusLowSampleRateStable() {
+    // At 8 and 11.025 kHz the 4x chorus rate puts the 26.1 kHz IC4a pole above its Nyquist.
+    for (const double sr : { 8000.0, 11025.0 }) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(sr);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, 220.0);
+        a.writeDcoReg(0x0E, 0x04); // saw 1
+        a.writeDcoReg(0x0F, 0x10); // 8'
+        a.writeLatch(0x3F);        // chorus on
+        writeDac(a, 0, 4095);
+        writeDac(a, 7, 0);
+        writeDac(a, 8, 2048);
+        writeDac(a, 14, 3048);
+        int nonFinite = 0;
+        for (int i = 0; i < static_cast<int>(sr); ++i) {
+            float l = 0.0f, r = 0.0f;
+            a.renderSample(l, r);
+            nonFinite += (std::isfinite(l) && std::isfinite(r)) ? 0 : 1;
+        }
+        std::printf("[INFO] chorus at %.0f Hz: %d non-finite samples in 1 s\n", sr, nonFinite);
+        check(nonFinite == 0, "Chorus output stays finite at low sample rates");
+    }
+    std::printf("[PASS] testChorusLowSampleRateStable\n");
+}
+
 void testNoiseSampleRateInvariance() {
     // noiseSrScale_ keeps the noise density per Hz fixed only if the noise is white at every sample rate.
     auto bandRatioDb = [](double sr) {
@@ -604,6 +630,7 @@ int main() {
     testChorusPostBbdResponse();
     testChorusDryLevel();
     testNoiseSampleRateInvariance();
+    testChorusLowSampleRateStable();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);
         return 1;

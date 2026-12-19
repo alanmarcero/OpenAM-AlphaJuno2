@@ -201,7 +201,8 @@ public:
         const double kHpf = std::tan(dsp_detail::kPi * 102.97 / sampleRate_);
         // Post-BBD IC4a Sallen-Key with R46 || R47, R42 and C30: 8877.07 Hz Q=1.7992 pair and a 26118.91 Hz pole.
         // IC3a wet input: R30/C17/R24 pole at 11109.11 Hz and R21/C12 pole at 10261.44 Hz (one Q=0.4996 biquad).
-        const double kIc4aPole = std::tan(dsp_detail::kPi * 26118.91 / osSampleRate_);
+        // Below 13.06 kHz the 4x rate puts this pole above Nyquist, so cap it at 0.45 * rate.
+        const double kIc4aPole = std::tan(dsp_detail::kPi * std::min(26118.91, 0.45 * osSampleRate_) / osSampleRate_);
         for (auto& b : bbd_) {
             b.reconLp.setLowPass(8877.07, 1.7992, osSampleRate_);
             b.ic4aPoleLp.b0 = kIc4aPole / (1.0 + kIc4aPole);
