@@ -430,8 +430,8 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
     // Dual MN3009 + MN3101 stereo BBD chorus
     double wetL = 0.0, wetR = 0.0;
     chorus_.process(static_cast<double>(mono), chorusEnabled(), chorusLfoCv, wetL, wetR);
-    // 0.85 * 0.78 keeps the pre-dd9008e chorus-on dry level and headroom.
-    const float outScale = volCvSm_ * masterSm_ * 0.663f;
+    // The loudest factory P/M tone (UpriteBass, +1.68 dB at 0.663) peaks 0.2 dB below the clamp.
+    const float outScale = volCvSm_ * masterSm_ * 0.534f;
 
     const float rawL = (mono + static_cast<float>(wetL)) * outScale;
     const float rawR = (mono + static_cast<float>(wetR)) * outScale;
