@@ -426,7 +426,8 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
     // Dual MN3009 + MN3101 stereo BBD chorus
     double wetL = 0.0, wetR = 0.0;
     chorus_.process(static_cast<double>(mono), chorusEnabled(), chorusLfoCv, wetL, wetR);
-    const float outScale = volCvSm_ * masterSm_ * 0.85f;
+    // 0.85 * 0.78 keeps the pre-dd9008e chorus-on dry level and headroom.
+    const float outScale = volCvSm_ * masterSm_ * 0.663f;
 
     const float rawL = (mono + static_cast<float>(wetL)) * outScale;
     const float rawR = (mono + static_cast<float>(wetR)) * outScale;
