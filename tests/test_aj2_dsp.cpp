@@ -536,6 +536,43 @@ void testChorusLowSampleRateStable() {
     std::printf("[PASS] testChorusLowSampleRateStable\n");
 }
 
+void testPwStepAcrossPhase() {
+    // A PW step that moves the pulse edge past the phase jumps at the step sample.
+    // Compare against the same voice with no PW step: the first sample must carry half the settled jump.
+    auto render = [](bool pwStep) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(48000.0);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, 480.0); // 0.01 cycle per sample
+        a.writeDcoReg(0x0E, 0x03);        // PWM pulse only
+        a.writeDcoReg(0x0F, 0x10);        // 8'
+        a.writeDcoReg(0x0C, 254);         // edge at 0.94 of the cycle
+        a.writeLatch(0x2F);
+        writeDac(a, 0, 4095);
+        writeDac(a, 6, 0);
+        writeDac(a, 7, 0);
+        writeDac(a, 8, 2048);
+        writeDac(a, 14, 3048);
+        measureRms(a, 9600);
+        a.writeDcoReg(0x0D, 0x00);
+        measureRms(a, 970); // phase 0.70: low before the 0.94 edge, high after a step to the 0.50 edge
+        if (pwStep)
+            a.writeDcoReg(0x0C, 0);
+        std::vector<float> out(12);
+        for (auto& x : out) {
+            float r = 0.0f;
+            a.renderSample(x, r);
+        }
+        return out;
+    };
+    const auto stepped = render(true);
+    const auto held = render(false);
+    const double firstShare = (stepped[0] - held[0]) / (stepped[10] - held[10]);
+    std::printf("[INFO] PW step across the phase: first sample %.3f of the settled jump\n", firstShare);
+    check(std::abs(firstShare - 0.30) < 0.05, "PW step across the phase is band-limited (midpoint at the step sample)");
+    std::printf("[PASS] testPwStepAcrossPhase\n");
+}
+
 void testNoiseSampleRateInvariance() {
     // noiseSrScale_ keeps the noise density per Hz fixed only if the noise is white at every sample rate.
     auto bandRatioDb = [](double sr) {
@@ -631,6 +668,7 @@ int main() {
     testChorusDryLevel();
     testNoiseSampleRateInvariance();
     testChorusLowSampleRateStable();
+    testPwStepAcrossPhase();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);
         return 1;

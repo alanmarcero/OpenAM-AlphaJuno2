@@ -295,8 +295,13 @@ float Aj2Analog::renderDcoVoice(Voice& v, double hz, double pwNorm) noexcept {
     static constexpr float kLevelTable[4] = { 0.0f, 0.30f, 0.62f, 1.00f };
     const double pw = 0.50 + 0.44 * pwNorm;
 
-    const float pOut = evalPulseWave(v.phase, dt, pulseMode, pw);
-    const float sOut = evalSawWave(v.phase, dt, sawMode, pwNorm);
+    float pOut = evalPulseWave(v.phase, dt, pulseMode, pw);
+    float sOut = evalSawWave(v.phase, dt, sawMode, pwNorm);
+    // A PW step that moves an edge past the phase jumps at this sample. The polyBLEP value there is the midpoint.
+    if (pwNorm != prevPwNorm_) {
+        pOut = 0.5f * (pOut + evalPulseWave(v.phase, dt, pulseMode, 0.50 + 0.44 * prevPwNorm_));
+        sOut = 0.5f * (sOut + evalSawWave(v.phase, dt, sawMode, prevPwNorm_));
+    }
     const float subOut = (subLvlIdx > 0)
         ? evalSubWave(v.subPhase, dt1, v.sub2Phase, dt2, subMode) * kLevelTable[subLvlIdx] * 0.58f
         : 0.0f;
@@ -425,6 +430,7 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
         const float vcaGain = v.vcaSm * vcaLvlSm_ * v.gainTrim;
         voiceSum += fastTanhF(y4 * 1.35f) * vcaGain;
     }
+    prevPwNorm_ = pwNorm;
 
     // Global post-sum 4-step HPF (IC2 4052 + IC3 4570)
     const float postHpf = processGlobalHpf(voiceSum * 1.45f, hpfStep());

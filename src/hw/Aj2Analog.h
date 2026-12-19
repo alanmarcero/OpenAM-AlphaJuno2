@@ -103,6 +103,7 @@ private:
     uint8_t dcoCtrl_ = 0x10; // 8'
     uint32_t noiseLfsr_ = 0x7FFFFFu;
     float cachedNoise_ = 0.0f;
+    double prevPwNorm_ = 0.0;
 
     // 16-channel S&H DAC (0..5 VCF, 6 RES, 7 VCA LVL inv, 8..13 VCA, 14 VOL, 15 CHORUS LFO)
     std::array<uint16_t, 16> sh_{};
