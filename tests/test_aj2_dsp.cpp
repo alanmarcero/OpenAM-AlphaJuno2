@@ -383,10 +383,44 @@ void testChorusWetHighPass() {
         return std::hypot(re, im);
     };
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
-        const double db = 20.0 * std::log10(wetAmp(sr, 60.0) / wetAmp(sr, 1000.0));
+        const double wet1k = wetAmp(sr, 1000.0);
+        const double db = 20.0 * std::log10(wetAmp(sr, 60.0) / wet1k);
         check(std::abs(db + 5.91) <= 0.1, "Chorus wet HPF matches C21 / R32 || (R30 + R24)");
+        // Gain = 2 * |X| / (sr * 0.05). Circuit: 0.913 mix level * 0.995 C21 HPF at 1 kHz.
+        check(std::abs(40.0 * wet1k / sr - 0.908) <= 0.015, "Chorus wet return level matches the IC3a mix");
     }
     std::printf("[PASS] testChorusWetHighPass\n");
+}
+
+void testChorusDryLevel() {
+    // Q6 switches only the wet return. The dry path stays at R21/R22 = 1 with chorus on.
+    auto fundamentalAmp = [](uint8_t latch) {
+        aj2::Aj2Analog a;
+        a.setSampleRate(48000.0);
+        a.setUseDirectFreq(true);
+        a.setDirectVoiceFreqHz(0, 5.0); // the C21 HPF holds the wet return 26 dB down
+        a.writeDcoReg(0x0E, 0x04); // saw 1
+        a.writeDcoReg(0x0F, 0x10); // 8'
+        a.writeLatch(latch);
+        writeDac(a, 0, 4095);
+        writeDac(a, 7, 0);
+        writeDac(a, 8, 256);
+        writeDac(a, 14, 3048);
+        const double w = 2.0 * aj2::dsp_detail::kPi * 5.0 / 48000.0;
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < 120000; ++i) { // 0.5 s settle, then 10 periods
+            float l = 0.0f, r = 0.0f;
+            a.renderSample(l, r);
+            if (i < 24000)
+                continue;
+            re += static_cast<double>(l) * std::cos(w * i);
+            im += static_cast<double>(l) * std::sin(w * i);
+        }
+        return std::hypot(re, im);
+    };
+    const double db = 20.0 * std::log10(fundamentalAmp(0x3F) / fundamentalAmp(0x2F));
+    check(std::abs(db) <= 0.15, "Chorus on keeps the dry path at unity");
+    std::printf("[PASS] testChorusDryLevel (on/off %.2f dB)\n", db);
 }
 
 } // namespace
@@ -400,6 +434,7 @@ int main() {
     testVolCvHeadroom();
     testChorusSampleRates();
     testChorusWetHighPass();
+    testChorusDryLevel();
     if (gFailures > 0) {
         std::fprintf(stderr, "TOTAL FAILURES: %d\n", gFailures);
         return 1;

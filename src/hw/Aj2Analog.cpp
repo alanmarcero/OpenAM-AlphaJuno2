@@ -426,12 +426,10 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
     // Dual MN3009 + MN3101 stereo BBD chorus
     double wetL = 0.0, wetR = 0.0;
     chorus_.process(static_cast<double>(mono), chorusEnabled(), chorusLfoCv, wetL, wetR);
-    const float wetMix = static_cast<float>(chorus_.wetAmount());
-    const float dryGain = 1.0f - wetMix * 0.22f;
     const float outScale = volCvSm_ * masterSm_ * 0.85f;
 
-    const float rawL = (mono * dryGain + static_cast<float>(wetL)) * outScale;
-    const float rawR = (mono * dryGain + static_cast<float>(wetR)) * outScale;
+    const float rawL = (mono + static_cast<float>(wetL)) * outScale;
+    const float rawR = (mono + static_cast<float>(wetR)) * outScale;
     const float yL = flushDenormal(rawL - dcInL_ + dcR_ * dcOutL_);
     const float yR = flushDenormal(rawR - dcInR_ + dcR_ * dcOutR_);
     dcInL_ = rawL;

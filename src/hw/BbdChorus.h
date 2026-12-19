@@ -297,12 +297,11 @@ public:
 
         const double outA = bbd_[0].coupHpf.process(bbd_[0].downsampler.downsample(lineSub[0], osFactor_));
         const double outB = bbd_[1].coupHpf.process(bbd_[1].downsampler.downsample(lineSub[1], osFactor_));
-        const double g = expGain * wetSm_ * 0.62;
+        // IC3a mix: wet = R42 load (0.952) * R21/(R30+R24) (0.959). Dry = R21/R22 = 1.
+        const double g = expGain * wetSm_ * 0.9135;
         wetL = outA * g;
         wetR = outB * g;
     }
-
-    double wetAmount() const noexcept { return wetSm_; }
 
 private:
     static constexpr double kVref = 0.22;
