@@ -686,6 +686,13 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             standalone_.setModWheel(0.0f);
             standalone_.setAftertouch(0.0f);
             standalone_.setHoldPedal(false);
+            if (board_.isRomLoaded()) {
+                // The firmware ignores CC 121, so send the resets that it handles.
+                const uint8_t ch = board_.midiChannel();
+                const uint8_t resets[11] = { static_cast<uint8_t>(0xB0 | ch), 64, 0, static_cast<uint8_t>(0xE0 | ch), 0, 64,
+                                             static_cast<uint8_t>(0xB0 | ch), 1, 0, static_cast<uint8_t>(0xD0 | ch), 0 };
+                board_.sendMidiMessage(resets, sizeof(resets));
+            }
         }
         if (cc == 1) { modWheel_ = static_cast<float>(val) / 127.0f; standalone_.setModWheel(modWheel_); }
         if (cc == 5) { standalone_.setPortamentoTime(static_cast<uint8_t>(val)); }

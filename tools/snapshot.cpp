@@ -437,6 +437,7 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
         { "sustain toggled while playing", pedalToggle },
         { "CC 123 with notes held on two channels", { { 0, on(60, 1) }, { 0, on(64, 2) }, { 9600, cc(123, 0) } } },
         { "CC 123 while the sustain pedal is down", { { 0, cc(64, 127) }, { 10, on(60, 1) }, { 4800, off(60, 1) }, { 9600, cc(123, 0) } } },
+        { "CC 121 while the sustain pedal is down", { { 0, cc(64, 127) }, { 10, on(60, 1) }, { 4800, off(60, 1) }, { 9600, cc(121, 0) } } },
     };
     float maxPeak = 0.0f;
     for (const auto& [name, events] : scenarios) {
@@ -468,6 +469,30 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     proc.processBlockBypassed(buf, mb);
     const float bypassPeak = tailPeak(proc);
     check(bypassPeak < 1e-4f, "A note-off sent while bypassed releases the note" + mode + ", peak " + std::to_string(bypassPeak));
+
+    const auto heldNoteHz = [&proc] {
+        float hz = 0.0f;
+        for (const auto& v : proc.getUiSnapshot().voices)
+            hz = v.active ? v.freqHz : hz;
+        return hz;
+    };
+    mb.clear();
+    mb.addEvent(on(69, 1), 0);
+    proc.processBlock(buf, mb);
+    tailPeak(proc);
+    const float centeredHz = heldNoteHz();
+    mb.clear();
+    mb.addEvent(juce::MidiMessage::pitchWheel(1, 16383), 0);
+    mb.addEvent(cc(121, 0), 1);
+    proc.processBlock(buf, mb);
+    tailPeak(proc);
+    const float resetHz = heldNoteHz();
+    check(std::abs(resetHz - centeredHz) < 0.5f, "CC 121 centers the pitch bend" + mode + ": " + std::to_string(centeredHz)
+                                                     + " Hz before the bend, " + std::to_string(resetHz) + " Hz after CC 121");
+    mb.clear();
+    mb.addEvent(off(69, 1), 0);
+    proc.processBlock(buf, mb);
+    check(tailPeak(proc) < 1e-4f, "The note after the CC 121 check releases" + mode);
 }
 
 } // namespace
