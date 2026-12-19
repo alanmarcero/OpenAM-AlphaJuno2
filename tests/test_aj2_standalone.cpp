@@ -127,7 +127,8 @@ int main() {
         eng.setParamSysex(aj2::kVcfFreq, 40);
         eng.setParamSysex(aj2::kVcfAfter, 120);
         eng.noteOn(60, 100);
-        for (int i = 0; i < 2000; ++i) { float l, r; eng.renderSample(l, r); }
+        // Let the default T3=48 decay reach L3 before the baseline.
+        for (int i = 0; i < 9600; ++i) { float l, r; eng.renderSample(l, r); }
         const float cv0 = eng.analog().voiceTelemetry(0).vcfCv;
         eng.setAftertouch(1.0f);
         for (int i = 0; i < 2000; ++i) { float l, r; eng.renderSample(l, r); }
@@ -217,6 +218,48 @@ int main() {
         check(span127At9s < 0.05f && span127Full > 0.30f, "LFO delay p25=127 waits ~30 s (past old 9 s cap)");
         std::printf("[INFO] LFO delay spans: p0=%.3f p64=%.3f/%.3f p127=%.3f/%.3f\n",
                     span0, span64Early, span64Late, span127At9s, span127Full);
+    }
+
+    {
+        // v2.5U firmware (ROM probe): a full-scale T1 or T2 ramp takes 365 ms at 64 and 3401 ms at 96.
+        auto rampMs = [](uint8_t t1, uint8_t t2) {
+            aj2::Aj2StandaloneEngine eng;
+            const double sr = 8000.0;
+            eng.setSampleRate(sr);
+            eng.setParamSysex(aj2::kChorusOn, 0);
+            eng.setParamSysex(aj2::kVcfFreq, 0);
+            eng.setParamSysex(aj2::kVcfEnv, 127);
+            eng.setParamSysex(aj2::kVcfLfo, 0);
+            eng.setParamSysex(aj2::kVcfKeyFollow, 0);
+            eng.setParamSysex(aj2::kEnvKeyFollow, 0);
+            eng.setParamSysex(aj2::kEnvT1, t1);
+            eng.setParamSysex(aj2::kEnvL1, t2 == 0 ? 127 : 0);
+            eng.setParamSysex(aj2::kEnvT2, t2);
+            eng.setParamSysex(aj2::kEnvL2, 127);
+            eng.setParamSysex(aj2::kEnvT3, 0);
+            eng.setParamSysex(aj2::kEnvL3, 127);
+            float l, r;
+            for (int i = 0; i < 400; ++i) eng.renderSample(l, r); // settle the VCF CV at 0
+            eng.noteOn(60, 100);
+            std::vector<float> cv(static_cast<size_t>(sr * 4.5));
+            for (auto& c : cv) {
+                eng.renderSample(l, r);
+                c = eng.analog().voiceTelemetry(0).vcfCv;
+            }
+            const auto cross = [&](float frac) {
+                return std::find_if(cv.begin(), cv.end(), [&](float c) { return c >= frac * cv.back(); }) - cv.begin();
+            };
+            return static_cast<double>(cross(0.9f) - cross(0.1f)) / sr * 1000.0 / 0.8;
+        };
+        constexpr uint8_t kTime[2] = { 64, 96 };
+        constexpr double kFirmwareMs[2] = { 365.0, 3401.0 };
+        for (int k = 0; k < 2; ++k) {
+            const double t1 = rampMs(kTime[k], 0);
+            const double t2 = rampMs(0, kTime[k]);
+            std::printf("[INFO] ENV %u: T1 %.1f ms, T2 %.1f ms (firmware %.1f ms)\n", kTime[k], t1, t2, kFirmwareMs[k]);
+            check(std::abs(t1 / kFirmwareMs[k] - 1.0) < 0.05, "ENV T1 matches the v2.5U firmware time");
+            check(std::abs(t2 / kFirmwareMs[k] - 1.0) < 0.05, "ENV T2 matches the v2.5U firmware time");
+        }
     }
 
     std::printf("[PASS] test_aj2_standalone\n");

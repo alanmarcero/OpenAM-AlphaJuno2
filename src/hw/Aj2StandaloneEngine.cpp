@@ -252,7 +252,7 @@ double Aj2StandaloneEngine::envTimeSec(int val0to127, double minSec, double kybd
     const double norm = std::clamp(static_cast<double>(val0to127) / 127.0, 0.0, 1.0);
     // Exponential mapping matching Service Notes p. 1 (4 ms .. 30 s for T1/T2, 8 ms .. 30 s for T3/T4).
     const double ratio = 30.0 / minSec;
-    return std::clamp(minSec * std::pow(ratio, std::pow(norm, 1.35)) * kybdScale, 0.002, 30.0);
+    return std::clamp(minSec * std::pow(ratio, norm) * kybdScale, 0.002, 30.0);
 }
 
 void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
