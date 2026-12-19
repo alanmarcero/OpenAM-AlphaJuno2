@@ -355,6 +355,111 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     ed.reset();
 }
 
+using TimedMidi = std::vector<std::pair<int, juce::MidiMessage>>;
+
+// Renders 2 s of empty blocks and returns the output peak of the last 0.1 s.
+float tailPeak(OpenAlphaJuno2Processor& proc) {
+    juce::AudioBuffer<float> buf(2, 480);
+    juce::MidiBuffer mb;
+    float peak = 0.0f;
+    for (int blk = 0; blk < 200; ++blk) {
+        mb.clear();
+        proc.processBlock(buf, mb);
+        if (blk >= 190)
+            peak = std::max(peak, buf.getMagnitude(0, 480));
+    }
+    return peak;
+}
+
+// Sends events at absolute sample positions in blocks of blockSize, as a host does.
+float playThenTail(OpenAlphaJuno2Processor& proc, const TimedMidi& events, int blockSize) {
+    juce::AudioBuffer<float> buf(2, blockSize);
+    juce::MidiBuffer mb;
+    for (int pos = 0; pos <= events.back().first; pos += blockSize) {
+        mb.clear();
+        for (const auto& [at, msg] : events)
+            if (at >= pos && at < pos + blockSize)
+                mb.addEvent(msg, at - pos);
+        proc.processBlock(buf, mb);
+    }
+    return tailPeak(proc);
+}
+
+// Every scenario releases all notes, so the output must be silent after the release time.
+void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
+    OpenAlphaJuno2Processor proc;
+    proc.setAutoDiscoverEnabled(false);
+    proc.setTestStorageRoot(tmpRoot);
+    proc.prepareToPlay(48000.0, 512);
+    if (romFile.existsAsFile())
+        check(proc.loadRomFromFile(romFile), "Stuck-note checks load the ROM");
+    const std::string mode = proc.getUiSnapshot().romLoaded ? " (ROM)" : " (no ROM)";
+
+    const auto on = [](int note, int ch) { return juce::MidiMessage::noteOn(ch, note, uint8_t(100)); };
+    const auto off = [](int note, int ch) { return juce::MidiMessage::noteOff(ch, note, uint8_t(64)); };
+    const auto cc = [](int num, int val) { return juce::MidiMessage::controllerEvent(1, num, val); };
+    TimedMidi chord, overPoly, gliss, pedalToggle;
+    for (int n = 0; n < 10; ++n)
+        chord.push_back({ 0, on(48 + n * 3, 1) });
+    for (int n = 0; n < 10; ++n)
+        chord.push_back({ 23999, off(48 + n * 3, 1) });
+    for (int n = 0; n < 10; ++n)
+        chord.push_back({ 30000, on(48 + n * 3, 1) });
+    for (int n = 0; n < 10; ++n)
+        chord.push_back({ 30001, off(48 + n * 3, 1) });
+    for (int n = 0; n < 16; ++n)
+        overPoly.push_back({ n, on(40 + n * 2, 1) });
+    for (int n = 0; n < 16; ++n)
+        overPoly.push_back({ 24000 + n, off(40 + n * 2, 1) });
+    for (int n = 0; n < 48; ++n) {
+        gliss.push_back({ n * 240, on(36 + n, 1) });
+        gliss.push_back({ n * 240 + 300, off(36 + n, 1) });
+    }
+    std::stable_sort(gliss.begin(), gliss.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (int k = 0; k < 8; ++k) {
+        pedalToggle.push_back({ k * 2400, cc(64, k % 2 == 0 ? 127 : 0) });
+        pedalToggle.push_back({ k * 2400 + 10, on(60 + k, 1) });
+        pedalToggle.push_back({ k * 2400 + 1200, off(60 + k, 1) });
+    }
+    pedalToggle.push_back({ 19200, cc(64, 0) });
+
+    const std::vector<std::pair<std::string, TimedMidi>> scenarios = {
+        { "note on/off with release velocity", { { 0, on(60, 1) }, { 24000, off(60, 1) } } },
+        { "note-on velocity 0 as note-off", { { 0, on(60, 1) }, { 24000, juce::MidiMessage::noteOn(1, 60, uint8_t(0)) } } },
+        { "same key twice, overlapping", { { 0, on(60, 1) }, { 4800, on(60, 1) }, { 9600, off(60, 1) }, { 14400, off(60, 1) } } },
+        { "note-off and note-on at one sample, both orders",
+          { { 0, on(60, 1) }, { 4800, off(60, 1) }, { 4800, on(60, 1) }, { 9600, on(62, 1) }, { 9600, off(62, 1) }, { 14400, off(60, 1) } } },
+        { "note-off before its note-on", { { 0, off(60, 1) }, { 1, on(60, 1) }, { 9600, off(60, 1) } } },
+        { "10-note chord across and inside blocks", chord },
+        { "16 notes on 6 voices, then all off", overPoly },
+        { "fast overlapping glissando", gliss },
+        { "sustain down, note on/off, sustain up at 63", { { 0, cc(64, 127) }, { 10, on(60, 1) }, { 4800, off(60, 1) }, { 9600, cc(64, 63) } } },
+        { "sustain toggled while playing", pedalToggle },
+        { "CC 123 with notes held on two channels", { { 0, on(60, 1) }, { 0, on(64, 2) }, { 9600, cc(123, 0) } } },
+    };
+    float maxPeak = 0.0f;
+    for (const auto& [name, events] : scenarios) {
+        for (const int blockSize : { 1, 7, 64, 512, 4096 }) {
+            const float peak = playThenTail(proc, events, blockSize);
+            maxPeak = std::max(maxPeak, peak);
+            check(peak < 1e-4f, "Silent after release: " + name + ", block " + std::to_string(blockSize) + mode
+                                    + ", peak " + std::to_string(peak));
+        }
+    }
+    std::printf("[INFO] Stuck-note checks%s: highest tail peak %.6f\n", mode.c_str(), maxPeak);
+
+    // A host may place an event past the end of the block. It must be clamped, not dropped.
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer mb;
+    mb.addEvent(on(60, 1), 0);
+    proc.processBlock(buf, mb);
+    check(tailPeak(proc) > 1e-2f, "A held note still sounds after the tail" + mode);
+    mb.clear();
+    mb.addEvent(off(60, 1), 300);
+    proc.processBlock(buf, mb);
+    check(tailPeak(proc) < 1e-4f, "Note-off past the block end still releases the note" + mode);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -447,6 +552,7 @@ int main(int argc, char** argv) {
         std::printf("[INFO] master_volume 1.0 -> 1.5: gain %.3f in the first 8 samples, %.3f after 400 ms\n", firstRatio, lateRatio);
         check(firstRatio > 0.99f && firstRatio < 1.05f, "master_volume above 1.0 ramps in with no step at the block boundary");
         check(std::abs(lateRatio - 1.5) < 0.01, "master_volume 1.5 gives 1.5x gain after the ramp");
+        runStuckNoteChecks(tmpRoot, noRom ? juce::File{} : romFile);
     }
 
     tmpRoot.deleteRecursively();
