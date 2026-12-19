@@ -39,7 +39,7 @@
 
 - **`MB87123` 6-Voice DCO:** Anti-aliased PolyBLEP simultaneously mixable Pulse (`0..3`, incl. PWM from `0xC00C`), Sawtooth (`0..5`, incl. PWM-modulated/chopped sawtooth waves), Sub-oscillator (`0..5` across −1/−2 octaves, level `0..3`), LFSR Noise (`0..3`), and 4 octave ranges (`4', 8', 16', 32'`).
 - **6× `IR3R05` 4-Pole VCF + VCA:** 24 dB/oct zero-delay-feedback OTA ladder (`kRes <= 3.84`, matching factory non-self-oscillation) with subtle per-voice component spread, plus dual-CV VCA (`LINE` = VCA EG, `EXPO` = VCA level + pre-chorus companding CV).
-- **Global Post-Sum 4-Step HPF (`IC2` 4052 + `IC3` 4570):** Step `0` = bass boost low-shelf (~60–68 Hz), `1` = flat, `2` = 1-pole HPF at `225.7 Hz` (`0.015 µF / 47 kΩ`), `3` = 1-pole HPF at `720.5 Hz` (`0.0047 µF / 47 kΩ`).
+- **Global Post-Sum 4-Step HPF (`IC2` 4052 + `IC3` 4570):** Step `0` = bass boost low-shelf (`+7.12 dB` at DC, pole `218.1 Hz`, zero `495.1 Hz`), `1` = flat, `2` = 1-pole HPF at `236.36 Hz` (`0.015 µF` into `47 kΩ || 1 MΩ`), `3` = 1-pole HPF at `754.35 Hz` (`0.0047 µF` into `47 kΩ || 1 MΩ`).
 - **Dual `MN3009` + Dual `MN3101` Stereo BBD Chorus (`7616114000`):** Two 256-half-stage clocked BBD delay lines driven anti-phase (0°/180°) from DAC ch 15 (`CHR LFO`), with adaptive 4×/2×/1× oversampling, boxcar staircase readout, 3-pole pre-LPF (~8–9 kHz), 2-pole post-LPF (~10 kHz), VCA-based companding (matching the `IR3R05`/`M5241L` topology, no NE571), and clickless bypass across `44.1 / 48 / 88.2 / 96 kHz`.
 
 ## Recognized EPROM Images (BYOR)

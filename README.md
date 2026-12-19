@@ -16,7 +16,7 @@ An unofficial, clean-room, hardware-level C++20 / JUCE 8 emulator of the **1985 
 - **Authentic Hybrid Silicon:**
   - `MB87123` 6-voice anti-aliased PolyBLEP DCO (`12.0 MHz / 2^27` tuning; Pulse `0..3`, Sawtooth `0..5` including PWM-chopped sawtooth waves, Sub `0..5`, LFSR Noise `0..3`, 4 octave ranges).
   - 12-bit DAC + dual `NJU7302` 16-channel S&H, 6× `IR3R05` 24 dB/oct 4-pole ZDF OTA VCF + dual-CV VCA (non-self-oscillating factory calibration with subtle per-voice tolerance spread).
-  - Global post-sum 4-step HPF (bass boost low-shelf, flat, `225.7 Hz`, `720.5 Hz`).
+  - Global post-sum 4-step HPF (bass boost low-shelf, flat, `236.36 Hz`, `754.35 Hz`).
   - Dual `MN3009` + dual `MN3101` anti-phase clocked stereo BBD chorus with VCA-based companding (no NE571) and clickless bypass across `44.1 / 48 / 88.2 / 96 kHz`.
 - **Full `HD44780` (`LM16155B`) 16×1 LCD:** Split-DDRAM `16×1` for stock ROMs, contiguous `16×1` auto-selected for `v2.5 OLED mod`, real `0x18`/`0x1C` display shift, CGRAM custom glyphs, and pale cyan-aqua EL backlight with additive dual-Kawase bloom.
 - **Factory-Fresh UI & Exact `267:238` PG-300:** Collapsible PG-300 deck preserving true physical proportions alongside a separate Studio Side Bay (live hover readout, 7-stage `ENV` graph, triggered oscilloscope, 6-voice telemetry, and rear-panel `M-64C` / `MEMORY PROTECT` switches). All 36 PG-300 tone controls use authentic slide potentiometers (25 full-travel 100KB + 11 shorter stepped 50KB with `22485103` red-dot caps) plus `MANUAL` (no `WRITE` button).
