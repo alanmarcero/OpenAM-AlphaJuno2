@@ -184,8 +184,9 @@ void Aj2Analog::setSampleRate(double sr) noexcept {
 void Aj2Analog::updateCoefficients() noexcept {
     shAlpha_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.0022 * sampleRate_)));
     vcaAlpha_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.0018 * sampleRate_)));
-    hpfAlpha2_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 225.7 / sampleRate_));
-    hpfAlpha3_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 720.5 / sampleRate_));
+    // JU-2 schematic HPF Steps 2/3: C5=0.015uF / C6=0.0047uF into R20=47k || R16/R17=1M.
+    hpfAlpha2_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 236.36 / sampleRate_));
+    hpfAlpha3_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 754.35 / sampleRate_));
     // JU-2 schematic (7616111000) HPF Step 0: IC3b inverting T-network (R18=47k, R19=10k, R11=27k, C7=0.1uF).
     // H0(s) = (84k + s*27) / (37k + s*27): DC +7.12 dB, pole 218.10 Hz, zero 495.15 Hz.
     constexpr double kR18 = 47000.0;
@@ -321,7 +322,8 @@ float Aj2Analog::processGlobalHpf(float x, int step) noexcept {
         return x;
     }
     const float alpha = (step == 2) ? hpfAlpha2_ : hpfAlpha3_;
-    const float hp = flushDenormal(alpha * (hpfPrevOut_ + x - hpfPrevIn_));
+    // Input gain (1 + alpha) / 2 gives the unity passband gain of R18/R20.
+    const float hp = flushDenormal(alpha * hpfPrevOut_ + 0.5f * (1.0f + alpha) * (x - hpfPrevIn_));
     hpfPrevIn_ = x;
     hpfPrevOut_ = hp;
     return hp;

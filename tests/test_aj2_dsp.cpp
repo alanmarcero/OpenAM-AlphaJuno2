@@ -217,12 +217,19 @@ void testHpfStep0FrequencyResponse() {
     };
     static constexpr double kFreqs[5] = { 60.0, 100.0, 261.63, 500.0, 1000.0 };
     static constexpr double kExpectedDb[5] = { 6.87, 6.47, 4.32, 2.21, 0.75 };
+    // Steps 2/3: C5 / C6 into R20=47k || R16/R17=1M (236.36 / 754.35 Hz), unity gain above the corner.
+    static constexpr double kExpectedDb2[5] = { -12.18, -8.19, -2.59, -0.88, -0.24 };
+    static constexpr double kExpectedDb3[5] = { -22.02, -17.63, -9.69, -5.15, -1.96 };
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         for (int k = 0; k < 5; ++k) {
             const double a0 = measureFundamentalAmp(sr, 0, kFreqs[k]);
             const double a1 = measureFundamentalAmp(sr, 1, kFreqs[k]);
             const double db = 20.0 * std::log10(a0 / std::max(1e-12, a1));
             check(std::abs(db - kExpectedDb[k]) <= 0.15, "HPF step 0 matches schematic response");
+            const double db2 = 20.0 * std::log10(measureFundamentalAmp(sr, 2, kFreqs[k]) / a1);
+            const double db3 = 20.0 * std::log10(measureFundamentalAmp(sr, 3, kFreqs[k]) / a1);
+            check(std::abs(db2 - kExpectedDb2[k]) <= 0.05, "HPF step 2 matches schematic response");
+            check(std::abs(db3 - kExpectedDb3[k]) <= 0.05, "HPF step 3 matches schematic response");
         }
     }
     // Switching away from Step 0 resets bassShelf_ state (no stale z1 jump when re-entering Step 0).
