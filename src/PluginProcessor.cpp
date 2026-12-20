@@ -239,7 +239,9 @@ bool OpenAlphaJuno2Processor::isBusesLayoutSupported(const BusesLayout& layouts)
 }
 
 void OpenAlphaJuno2Processor::enqueueCmd(const UiCmd& cmd) noexcept {
-    uiCmdFifo_.push(cmd);
+    // A full ring drops the command, which can be a note-off, so processBlock then releases all notes.
+    if (!uiCmdFifo_.push(cmd))
+        uiCmdDropped_.store(true, std::memory_order_release);
 }
 
 void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
@@ -846,6 +848,8 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
     const auto rt = rtSettings_.read();
     drainUiCommandsLocked();
+    if (uiCmdDropped_.exchange(false, std::memory_order_acq_rel))
+        sendPanicLocked();
     syncApvtsToEngineLocked();
 
     if (pendingTapBtn_ != aj2::Button::Count) {

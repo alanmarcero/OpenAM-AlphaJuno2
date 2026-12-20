@@ -81,9 +81,44 @@ inline float evalSawWave(double p, double dt, int mode, double pwNorm) noexcept 
     }
     if (mode == 4) {
         // Multi-tooth burst on the upper half of the sawtooth (4 narrow PWM-scaled spikes).
+        // Use exact band-limited Fourier synthesis when spikes approach a sample width to avoid aliasing.
+        const double w = std::clamp(0.03 + 0.06 * (1.0 - pwNorm), 0.025, 0.095);
+        if (w < 4.0 * dt) {
+            constexpr double kTwoPi = 6.28318530717958647692;
+            const int maxH = static_cast<int>(0.46 / dt);
+            const int taperStart = static_cast<int>(0.40 / dt);
+            const double dcp = std::cos(kTwoPi * p);
+            const double dsp = std::sin(kTwoPi * p);
+            double epRe = 1.0, epIm = 0.0;
+            double acc = 0.0;
+            for (int k = 1; k <= maxH; ++k) {
+                const double nRe = epRe * dcp - epIm * dsp;
+                const double nIm = epRe * dsp + epIm * dcp;
+                epRe = nRe;
+                epIm = nIm;
+                const double wk = kTwoPi * static_cast<double>(k);
+                const double invW = 1.0 / wk;
+                const double invW2 = invW * invW;
+                double ckRe = 0.0, ckIm = 0.0;
+                for (int j = 0; j < 4; ++j) {
+                    const double a = 0.50 + 0.125 * static_cast<double>(j);
+                    const double b = std::min(1.0, a + w);
+                    const double ca = std::cos(wk * a), sa = std::sin(wk * a);
+                    const double cb = std::cos(wk * b), sb = std::sin(wk * b);
+                    ckRe += (b * invW * sb + invW2 * cb) - (a * invW * sa + invW2 * ca);
+                    ckIm += (b * invW * cb - invW2 * sb) - (a * invW * ca - invW2 * sa);
+                }
+                double win = 1.0;
+                if (k > taperStart && maxH > taperStart) {
+                    const double u = static_cast<double>(k - taperStart) / static_cast<double>(maxH - taperStart);
+                    win = 0.5 * (1.0 + std::cos(3.14159265358979323846 * u));
+                }
+                acc += 2.0 * win * (ckRe * epRe - ckIm * epIm);
+            }
+            return static_cast<float>(acc * 1.9);
+        }
         float s = 0.0f;
         float dc = 0.0f;
-        const double w = std::clamp(0.03 + 0.06 * (1.0 - pwNorm), 0.025, 0.095);
         for (int k = 0; k < 4; ++k) {
             const double start = 0.50 + 0.125 * static_cast<double>(k);
             const double end = std::min(1.0, start + w);

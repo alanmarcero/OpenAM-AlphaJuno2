@@ -515,6 +515,14 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     settings.rt.sustainInverted = false;
     proc.applyExtendedSettings(settings);
 
+    proc.sendLocalKey(60, 100);
+    for (int i = 0; i < 300; ++i)
+        proc.setModWheel(0.0f);
+    proc.sendLocalKey(60, 0);
+    const float uiFullPeak = tailPeak(proc);
+    check(uiFullPeak < 1e-4f, "A note-off dropped by a full UI command ring still releases the note" + mode + ", peak "
+                                  + std::to_string(uiFullPeak));
+
     const auto heldNoteHz = [&proc] {
         float hz = 0.0f;
         for (const auto& v : proc.getUiSnapshot().voices)

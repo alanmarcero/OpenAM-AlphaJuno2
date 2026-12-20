@@ -194,6 +194,8 @@ private:
 
     Aj2UiSnapshotPod lastSnap_{};
     bool pg300Expanded_ = false;
+    bool auditionActive_ = false;
+    uint64_t auditionGen_ = 0;
     bool dragHover_ = false;
     int pressedBtnIdx_ = -1;
     int hoveredBtnIdx_ = -1;

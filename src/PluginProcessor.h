@@ -253,6 +253,7 @@ private:
     juce::MemoryBlock clipboardBlock_;
 
     suite::SpscRing<UiCmd, 256> uiCmdFifo_;
+    std::atomic<bool> uiCmdDropped_{ false };
     mutable suite::TripleBuffer<Aj2UiSnapshotPod> snapPodBuf_;
 
     std::array<int, aj2::kToneParamCount> lastToneUi_{};

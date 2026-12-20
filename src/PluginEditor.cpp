@@ -197,6 +197,10 @@ OpenAlphaJuno2Editor::~OpenAlphaJuno2Editor() {
     stopTimer();
     juce::PopupMenu::dismissAllActiveMenus();
     fileChooser_.reset();
+    if (auditionActive_) {
+        auditionActive_ = false;
+        proc_.triggerAuditionChord(false);
+    }
     releaseAllPerformanceInputs();
     if (volSlider_ != nullptr) volSlider_->cancelActiveGesture();
     pg300_.cancelAllGestures();
@@ -827,7 +831,19 @@ void OpenAlphaJuno2Editor::toggleBrowserOverlay(bool show) {
     if (patchBrowser_ == nullptr) {
         suite::PatchBrowserComponent::Callbacks cb;
         cb.onLoadPatch = [this](const suite::PatchRecord& r) { proc_.loadPatchRecord(r); populateBankSelector(); refreshFromProcessorNow(); };
-        cb.onAutoAudition = [this]() { proc_.triggerAuditionChord(true); };
+        cb.onAutoAudition = [this]() {
+            const uint64_t gen = ++auditionGen_;
+            if (auditionActive_)
+                proc_.triggerAuditionChord(false);
+            proc_.triggerAuditionChord(true);
+            auditionActive_ = true;
+            juce::Timer::callAfterDelay(280, [safe = juce::Component::SafePointer<OpenAlphaJuno2Editor>(this), gen]() {
+                if (safe == nullptr || safe->auditionGen_ != gen)
+                    return;
+                safe->auditionActive_ = false;
+                safe->proc_.triggerAuditionChord(false);
+            });
+        };
         cb.onSavePatch = [this](const juce::String& n, const juce::String& c) { proc_.saveCurrentPatchToUserBank(n, c); populateBankSelector(); };
         cb.onSavePatchAs = cb.onSavePatch;
         cb.onRevertPatch = [this]() { proc_.revertToSavedPatch(); refreshFromProcessorNow(); };
