@@ -858,6 +858,7 @@ void OpenAlphaJuno2Editor::toggleBrowserOverlay(bool show) {
         cb.onRenameUserBank = [this](const juce::String& id, const juce::String& n) { proc_.renameUserPatchBank(id, n); populateBankSelector(); };
         cb.onDuplicateUserBank = [this](const juce::String& id) { proc_.duplicateUserPatchBank(id); populateBankSelector(); };
         cb.onDeleteUserBank = [this](const juce::String& id) { proc_.deleteUserPatchBank(id); populateBankSelector(); };
+        cb.onRescan = [this]() { proc_.rebuildPatchManagerBanks(); populateBankSelector(); };
         cb.onClose = [this]() { repaint(); };
         patchBrowser_ = std::make_unique<suite::PatchBrowserComponent>(proc_.patchManager(), std::move(cb));
         patchBrowser_->setLookAndFeel(&look_);

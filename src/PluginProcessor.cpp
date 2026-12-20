@@ -167,6 +167,8 @@ OpenAlphaJuno2Processor::OpenAlphaJuno2Processor()
     }
     syncApvtsFromSnapshotIfNeeded(getUiSnapshot());
 
+    if (wrapperType != wrapperType_Undefined)
+        patchManager_.loadDatabase();
     rebuildPatchManagerBanks();
     lastSavedBlock_ = capturePatchStateBlock();
     undo_.reset(lastSavedBlock_);
@@ -1494,40 +1496,55 @@ void OpenAlphaJuno2Processor::rebuildPatchManagerBanks() {
         addList(bb.id, bb.name, suite::BankKind::Factory, true, 'F', bb.tones);
     }
 
+    const auto zipCache = patchManager_.zipCacheDirectory();
+    auto addFilesBank = [&](const juce::String& id, const juce::String& name, const juce::File& folder,
+                            const std::vector<juce::File>& files, bool readOnly) {
+        suite::BankRecord br;
+        br.id = id;
+        br.name = name;
+        br.kind = suite::BankKind::User;
+        br.readOnly = readOnly;
+        br.originalIndex = bankOrder;
+        br.folderPath = folder;
+        int slot = 0;
+        for (const auto& f : files) {
+            suite::PatchRecord rec;
+            rec.uri = f.getFullPathName();
+            rec.bankId = id;
+            rec.bankIndex = bankOrder;
+            rec.slotIndex = slot++;
+            rec.name = f.getFileNameWithoutExtension();
+            rec.stdCategory = "Init/Other";
+            rec.readOnly = readOnly;
+            rec.sourceFile = f;
+            br.patches.push_back(std::move(rec));
+        }
+        ++bankOrder;
+        banks.push_back(std::move(br));
+    };
+    auto addFolder = [&](const juce::String& id, const juce::String& name, const juce::File& folder,
+                         bool readOnly = false, bool recursive = true) {
+        const auto files = suite::PatchBankManager::collectPatchFiles(folder, ".syx;.mid", zipCache, recursive);
+        addFilesBank(id, name, folder, files, readOnly);
+    };
+
     if (userBanksRoot_.isDirectory()) {
-        auto addFolder = [&](const juce::String& id, const juce::String& name, const juce::File& folder) {
-            suite::BankRecord br;
-            br.id = id;
-            br.name = name;
-            br.kind = suite::BankKind::User;
-            br.readOnly = false;
-            br.originalIndex = bankOrder;
-            br.folderPath = folder;
-            auto files = folder.findChildFiles(juce::File::findFiles, false, "*.syx");
-            files.sort();
-            int slot = 0;
-            for (const auto& f : files) {
-                suite::PatchRecord rec;
-                rec.uri = f.getFullPathName();
-                rec.bankId = id;
-                rec.bankIndex = bankOrder;
-                rec.slotIndex = slot++;
-                rec.name = f.getFileNameWithoutExtension();
-                rec.stdCategory = "Init/Other";
-                rec.readOnly = false;
-                rec.sourceFile = f;
-                br.patches.push_back(std::move(rec));
-            }
-            ++bankOrder;
-            banks.push_back(std::move(br));
-        };
         const auto defDir = userBanksRoot_.getChildFile("user_default");
         if (defDir.isDirectory())
             addFolder("user_default", "User Bank", defDir);
+        const auto rootFiles = suite::PatchBankManager::collectPatchFiles(userBanksRoot_, ".syx;.mid", zipCache, false);
+        if (!rootFiles.empty())
+            addFilesBank("user_root", "UserBanks Root", userBanksRoot_, rootFiles, false);
         for (const auto& sub : userBanksRoot_.findChildFiles(juce::File::findDirectories, false)) {
             if (sub.getFileName() == "user_default") continue;
             addFolder(sub.getFileName(), sub.getFileName().replaceCharacter('_', ' '), sub);
         }
+    }
+    for (const auto& src : patchManager_.externalSources()) {
+        if (!src.enabled) continue;
+        const juce::File target(src.path);
+        if (!target.exists()) continue;
+        addFolder("ext_" + src.id, target.getFileNameWithoutExtension(), target, true, true);
     }
     patchManager_.setBanks(std::move(banks));
 }
