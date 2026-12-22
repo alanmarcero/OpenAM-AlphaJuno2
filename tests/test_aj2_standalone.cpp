@@ -62,10 +62,11 @@ int main() {
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         int silent = 0, nans = 0;
         float peak = 0.0f;
+        sweepBank("Alan_M_AlphaJuno2_Bank_A.syx", sr, silent, nans, peak);
         sweepBank("aj2_factory_preset.syx", sr, silent, nans, peak);
         sweepBank("aj2_factory_memory.syx", sr, silent, nans, peak);
         std::printf("[INFO] sr=%.0f silent=%d nans=%d peak=%.4f\n", sr, silent, nans, peak);
-        check(silent == 0, "Zero silent factory presets at sr=" + std::to_string(int(sr)));
+        check(silent == 0, "Zero silent Alan M / factory presets at sr=" + std::to_string(int(sr)));
         check(nans == 0, "Zero NaN/Inf at sr=" + std::to_string(int(sr)));
         check(peak <= 1.0f, "Peak <= 0.0 dBFS at sr=" + std::to_string(int(sr)));
     }

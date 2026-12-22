@@ -104,6 +104,38 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     check(plan.patchFiles.size() == 3u, "classifyDroppedFiles routes SYX + MID + pack zip to patchFiles");
     check(plan.ignoredCount == 1, "classifyDroppedFiles ignores unrelated files");
 
+    // 1b) Default startup bank is Alan M Bank A; factory banks remain accessible via PatchBankManager
+    {
+        const auto bootSnap = proc.getUiSnapshot();
+        check(std::string(bootSnap.activeBankId) == "alan_m", "Default startup bank is Alan M Bank A (alan_m)");
+        check(bootSnap.activeSlot == 0, "Default startup slot is 0");
+        const auto& pmBanks = proc.patchManager().banks();
+        check(!pmBanks.empty() && pmBanks[0].id == "alan_m" && pmBanks[0].patches.size() == 64u,
+              "PatchBankManager lists Alan M Bank A first with 64 patches");
+        bool hasFactoryPreset = false;
+        for (const auto& b : pmBanks) {
+            if (b.id == "preset" && b.patches.size() == 64u)
+                hasFactoryPreset = true;
+        }
+        check(hasFactoryPreset, "Factory Preset bank remains accessible in PatchBankManager");
+
+        // Verify stepping Alan M Bank A updates active slot and state round-trip preserves bank/name cleanly.
+        proc.stepPatch(1);
+        const auto stepSnap = proc.getUiSnapshot();
+        check(std::string(stepSnap.activeBankId) == "alan_m" && stepSnap.activeSlot == 1,
+              "stepPatch(+1) advances Alan M Bank A to slot 1");
+        juce::MemoryBlock stateMb;
+        proc.getStateInformation(stateMb);
+        proc.selectBankAndSlot("preset", 0);
+        proc.setStateInformation(stateMb.getData(), static_cast<int>(stateMb.getSize()));
+        const auto restoredSnap = proc.getUiSnapshot();
+        check(std::string(restoredSnap.activeBankId) == "alan_m"
+              && std::string(restoredSnap.activeProgramName) == std::string(stepSnap.activeProgramName)
+              && !proc.isPatchDirty(),
+              "setStateInformation restores Alan M Bank A bank/name cleanly without dirty flag");
+        proc.selectBankAndSlot("alan_m", 0);
+    }
+
     // 2) Create editor collapsed at exact 1x logical size
     auto ed = std::make_unique<OpenAlphaJuno2Editor>(proc);
     ed->setSize(OpenAlphaJuno2Editor::kLogicalW, OpenAlphaJuno2Editor::kCollapsedH);
@@ -393,6 +425,8 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     proc.prepareToPlay(48000.0, 512);
     if (romFile.existsAsFile())
         check(proc.loadRomFromFile(romFile), "Stuck-note checks load the ROM");
+    // Use sustaining factory PolySynth1 so 2-second hold checks test steady sustained notes.
+    check(proc.selectBankAndSlot("preset", 0), "Stuck-note checks select sustaining preset");
     const std::string mode = proc.getUiSnapshot().romLoaded ? " (ROM)" : " (no ROM)";
 
     const auto on = [](int note, int ch) { return juce::MidiMessage::noteOn(ch, note, uint8_t(100)); };
@@ -609,6 +643,7 @@ int main(int argc, char** argv) {
             p->setAutoDiscoverEnabled(false);
             p->setTestStorageRoot(tmpRoot);
             p->prepareToPlay(48000.0, 256);
+            p->selectBankAndSlot("preset", 0);
             p->apvts.getParameter("master_volume")->setValueNotifyingHost(1.0f / 1.5f);
         }
         juce::AudioBuffer<float> bufRef(2, 256), bufBoosted(2, 256);

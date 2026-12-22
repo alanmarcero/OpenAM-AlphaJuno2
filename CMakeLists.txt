@@ -111,11 +111,12 @@ if(OPENAM_AJ2_BUILD_PLUGIN)
     )
     set_target_properties(Aj2FontData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-    # Embedded open-web Roland Alpha Juno / MKS-50 SysEx preset banks (zero EPROM binaries)
+    # Embedded Roland Alpha Juno / MKS-50 SysEx preset banks (zero EPROM binaries)
     juce_add_binary_data(Aj2PresetData
         HEADER_NAME "Aj2PresetData.h"
         NAMESPACE Aj2PresetData
         SOURCES
+            presets/Alan_M_AlphaJuno2_Bank_A.syx
             presets/aj2_factory_preset.syx
             presets/aj2_factory_memory.syx
             presets/aj2_factory_alt.syx

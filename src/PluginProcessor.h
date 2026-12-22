@@ -30,13 +30,13 @@ struct Aj2UiSnapshotPod {
     char romSource[96]{};
     aj2::HD44780::Snapshot lcd{};
     aj2::PanelLeds leds{};
-    uint8_t activeGroup = 0; // 0=Preset, 1=Memory, 2=Cartridge
+    uint8_t activeGroup = 2; // 0=Preset, 1=Memory, 2=Cartridge
     uint8_t activeSlot = 0;  // 0..63
-    int currentProgram = 0;
-    char activeBankId[48] = "preset";
-    char activeBankName[48] = "Factory Preset";
-    char activeProgramName[24] = "PolySynth1";
-    char activePatchUri[96] = "preset::01";
+    int currentProgram = 128;
+    char activeBankId[48] = "alan_m";
+    char activeBankName[48] = "Alan M Bank A";
+    char activeProgramName[24] = "BA 01A 101";
+    char activePatchUri[96] = "alan_m::001";
     bool patchDirty = false;
     std::array<uint8_t, aj2::kToneParamCount> toneSysex{};
     std::array<uint8_t, 10> toneNameIdx{};
@@ -231,7 +231,7 @@ private:
     juce::MemoryBlock capturePatchStateBlock();
     void applyPatchStateBlock(const juce::MemoryBlock& mb, bool preserveLocked);
     void writeMemoryAndCartToBoardLocked();
-    void readMemoryAndCartFromBoardLocked();
+    void readMemoryAndCartFromBoardLocked(bool force = false);
 
     mutable std::mutex boardMutex_;
     aj2::Aj2Board board_;
@@ -285,9 +285,9 @@ private:
     aj2::Button pendingTapBtn_ = aj2::Button::Count;
     int pendingTapSamples_ = 0;
 
-    char activeBankIdBuf_[48] = "preset";
-    char activeBankNameBuf_[48] = "Factory Preset (P11-P88)";
-    char activePatchUriBuf_[96] = "preset::001";
+    char activeBankIdBuf_[48] = "alan_m";
+    char activeBankNameBuf_[48] = "Alan M Bank A";
+    char activePatchUriBuf_[96] = "alan_m::001";
     int activeBankSlot_ = 0;
 
     char romSourceBuf_[96]{};

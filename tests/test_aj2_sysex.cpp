@@ -119,6 +119,7 @@ void testBundledBanks() {
     const std::string dir = AJ2_PRESETS_DIR;
     struct BankSpec { const char* file; size_t expected; };
     const BankSpec banks[] = {
+        { "Alan_M_AlphaJuno2_Bank_A.syx", 64 },
         { "aj2_factory_preset.syx", 64 },
         { "aj2_factory_memory.syx", 64 },
         { "aj2_factory_alt.syx", 64 },

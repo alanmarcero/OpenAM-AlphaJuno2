@@ -1,13 +1,14 @@
 # OpenAM-AlphaJuno2 Pre-Bundled Presets
 
-This directory contains **1,220 verified, MIDI-legal Roland Alpha Juno / MKS-50 SysEx (`.syx`) tone presets** formatted as canonical Roland Bulk Dump (`BLD`, opcode `0x37`, model `0x23`, format `0x20`, group `0x01`) for immediate zero-ROM standalone playback and initialization of the editable Memory bank.
+This directory contains **1,284 verified, MIDI-legal Roland Alpha Juno / MKS-50 SysEx (`.syx`) tone presets** formatted as canonical Roland Bulk Dump (`BLD`, opcode `0x37`, model `0x23`, format `0x20`, group `0x01`) for immediate zero-ROM standalone playback and initialization of the M-64C Cartridge and Memory banks.
 
-> **License Notice:** Source code in this repository is licensed under the Mozilla Public License 2.0 (`LICENSE`). Third-party historical factory and community `.syx` patch data files in this `presets/` directory are **excluded from the MPL-2.0 source-code grant** and remain the property of their respective original authors and copyright holders. No Roland firmware EPROM binaries or cartridge `.rom`/`.ram` images are included or distributed here.
+> **License Notice:** Source code in this repository and `Alan_M_AlphaJuno2_Bank_A.syx` (Alan Marcero's original translated bank) are licensed under the Mozilla Public License 2.0 (`LICENSE`). Third-party historical factory and community `.syx` patch data files in this `presets/` directory are **excluded from the MPL-2.0 source-code grant** and remain the property of their respective original authors and copyright holders. No Roland firmware EPROM binaries or cartridge `.rom`/`.ram` images are included or distributed here.
 
 ## Bundled SysEx Banks
 
 | File | Bank | Tones | Size | SHA-256 | Upstream Attribution |
 |---|---|---:|---:|---|---|
+| `Alan_M_AlphaJuno2_Bank_A.syx` | Alan M Bank A (`C11–C88`, default) | 64 | 4,256 B | `42cf18d9a375b79be099f0cffe12a9cf619e0c7b21e2c95cdd33a3d7565b9ec8` | Alan Marcero original translated bank (56 SH-01A + 4 JP-08 + 4 Moog Phatty Rev1 patches calibrated against Roland Alpha Juno-2 EPROM v2.5U); loaded as primary default bank and seeds M-64C Cartridge on cold boot |
 | `aj2_factory_preset.syx` | Factory Preset (`P11–P88`) | 64 | 4,256 B | `a31a8095b4a9a5be806880aefa8832092e811233bdfac33c42845dd4820be587` | Roland Corporation 1985 Factory Preset Bank (`FACTORYA.SYX` from LlamaMusic `MKS50_Alpha_Juno_Collection-A.zip`, `902d056b...`; `PolySynth1` .. `PolePositn` `P86` .. `Timps` `P88`) |
 | `aj2_factory_memory.syx` | Factory Memory (`M11–M88`) | 64 | 4,256 B | `45f75c1f494fc0ade3344694c2baa22f6f6343bac0a49b8f47e1e9dfe12c404d` | Roland Corporation 1985 Factory Memory/RAM Bank (`FACTORYB.SYX` from LlamaMusic `MKS50_Alpha_Juno_Collection-A.zip`, `902d056b...`; includes `What the  ` at `M86`, the classic Hoover preset — the Alpha Juno 6-bit charset omits `?`) |
 | `aj2_factory_alt.syx` | Factory Alt (`FACTORY2`) | 64 | 4,256 B | `aebfdeda6e28dcffc1a7bbaf7368e56ccc7f3af74c31d0a77c5ab97728e811b9` | Roland Corporation alternate factory tone bank (`FACTORY2.SYX` from LlamaMusic `MKS50_Alpha_Juno_Collection-A.zip`, `902d056b...`) |

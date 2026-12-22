@@ -328,7 +328,7 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
     const int vcaEnvMode = tone_.params[kVcaEnvMode] & 3;
 
     const double vcfBase = static_cast<double>(pEff(kVcfFreq, ToneModify::Brilliance)) / 127.0;
-    const double vcfEnvDepth = static_cast<double>(tone_.params[kVcfEnv]) / 127.0 * 0.85;
+    const double vcfEnvDepth = static_cast<double>(tone_.params[kVcfEnv]) / 127.0 * 0.99;
     const double vcfLfoDepth = static_cast<double>(pEff(kVcfLfo, ToneModify::ModDepth)) / 127.0 * 0.42 * lfoTri;
     const double vcfKybd = static_cast<double>(tone_.params[kVcfKeyFollow] >> 3) / 15.0;
     const double vcfAt = static_cast<double>(tone_.params[kVcfAfter] >> 3) / 15.0 * static_cast<double>(aftertouch_) * 0.45;
@@ -367,9 +367,13 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
             if (std::abs(v.envLevel - l2) <= 1e-4f) v.stage = EnvStage::Decay2;
         }
         if (v.stage == EnvStage::Decay2) {
-            const float step = static_cast<float>(dtSec / envTimeSec(t3v, 0.008, kybdMul));
-            v.envLevel += (l3 >= v.envLevel) ? std::min(step, l3 - v.envLevel) : -std::min(step, v.envLevel - l3);
-            if (std::abs(v.envLevel - l3) <= 1e-4f) v.stage = EnvStage::Sustain;
+            const double tau = envTimeSec(t3v, 0.008, kybdMul) * 0.35;
+            const float alpha = static_cast<float>(1.0 - std::exp(-dtSec / tau));
+            v.envLevel += (l3 - v.envLevel) * alpha;
+            if (std::abs(v.envLevel - l3) <= 1e-4f) {
+                v.envLevel = l3;
+                v.stage = EnvStage::Sustain;
+            }
         }
         if (v.stage == EnvStage::Release) {
             const double tau = envTimeSec(t4v, 0.008, kybdMul) * 0.35;

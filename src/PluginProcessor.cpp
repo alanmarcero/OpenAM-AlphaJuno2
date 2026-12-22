@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 
 namespace {
 
@@ -149,19 +150,25 @@ OpenAlphaJuno2Processor::OpenAlphaJuno2Processor()
         for (size_t i = 0; i < std::min<size_t>(64u, mem->tones.size()); ++i)
             memoryTones_[i] = mem->tones[i];
     }
-    if (const auto* pre = findBundled(bundledBanks_, "preset")) {
-        for (size_t i = 0; i < std::min<size_t>(64u, pre->tones.size()); ++i)
-            cartTones_[i] = pre->tones[i];
+    const auto* startupBank = findBundled(bundledBanks_, "alan_m");
+    if (startupBank == nullptr || startupBank->tones.empty())
+        startupBank = findBundled(bundledBanks_, "preset");
+    if (startupBank != nullptr) {
+        for (size_t i = 0; i < std::min<size_t>(64u, startupBank->tones.size()); ++i)
+            cartTones_[i] = startupBank->tones[i];
     }
     {
         std::lock_guard<std::mutex> lock(boardMutex_);
         standalone_.setSampleRate(sampleRate_);
         board_.setSampleRate(sampleRate_);
         writeMemoryAndCartToBoardLocked();
-        if (const auto* pre = findBundled(bundledBanks_, "preset"); pre != nullptr && !pre->tones.empty()) {
-            standalone_.setTone(pre->tones[0]);
-            syncLastToneUiLocked(pre->tones[0]);
-            standalone_.setDisplaySlot('P', 0);
+        if (startupBank != nullptr && !startupBank->tones.empty()) {
+            const bool isAlanM = (startupBank->id == "alan_m");
+            standalone_.setTone(startupBank->tones[0]);
+            syncLastToneUiLocked(startupBank->tones[0]);
+            standaloneGroup_ = isAlanM ? 2 : 0;
+            standalone_.setDisplaySlot(isAlanM ? 'C' : 'P', 0);
+            setActiveBankMetaLocked(startupBank->id.toRawUTF8(), startupBank->name.toRawUTF8(), 0);
         }
         refreshSnapshotLocked();
     }
@@ -200,6 +207,8 @@ void OpenAlphaJuno2Processor::loadBundledPresetBanks() {
         b.tones = parsed.tones;
         bundledBanks_.push_back(std::move(b));
     };
+    addBank("alan_m", "Alan M Bank A", suite::BankKind::Factory,
+            Aj2PresetData::Alan_M_AlphaJuno2_Bank_A_syx, Aj2PresetData::Alan_M_AlphaJuno2_Bank_A_syxSize);
     addBank("preset", "Factory Preset (P11-P88)", suite::BankKind::Factory,
             Aj2PresetData::aj2_factory_preset_syx, Aj2PresetData::aj2_factory_preset_syxSize);
     addBank("memory", "Factory Memory (M11-M88)", suite::BankKind::Factory,
@@ -1030,9 +1039,19 @@ bool OpenAlphaJuno2Processor::loadRomFromMemory(const uint8_t* data, size_t size
         writeMemoryAndCartToBoardLocked();
         board_.reset(true);
         board_.runMs(2100.0);
+        auto tapHw = [&](aj2::Button b) {
+            board_.setButton(b, true);
+            board_.runMs(25.0);
+            board_.setButton(b, false);
+            board_.runMs(20.0);
+        };
+        tapHw(aj2::Button::CartridgeGroup);
+        tapHw(aj2::Button::Bank1);
+        tapHw(aj2::Button::Num1);
         prevRomParams_ = board_.readEditBufferTone().params;
         for (int i = 0; i < aj2::kToneParamCount; ++i)
             lastToneUi_[static_cast<size_t>(i)] = aj2::sysexToUiValue(i, prevRomParams_[static_cast<size_t>(i)]);
+        setActiveBankMetaLocked("alan_m", "Alan M Bank A", 0);
         copyCStr(romSourceBuf_, sourceLabel.toRawUTF8());
         ++editGen_;
         setToastLocked("Loaded ROM: " + juce::String(match.version));
@@ -1244,7 +1263,7 @@ bool OpenAlphaJuno2Processor::importNvramBackup(const juce::File& file) {
         std::lock_guard<std::mutex> lock(boardMutex_);
         if (!board_.loadNvramOnly(static_cast<const uint8_t*>(mb.getData()), mb.getSize()))
             return false;
-        readMemoryAndCartFromBoardLocked();
+        readMemoryAndCartFromBoardLocked(true);
         setToastLocked("Restored SRAM + M-64C backup");
         refreshSnapshotLocked();
     }
@@ -1257,8 +1276,8 @@ void OpenAlphaJuno2Processor::writeMemoryAndCartToBoardLocked() {
     board_.seedCartridgeBank({ cartTones_.begin(), cartTones_.end() });
 }
 
-void OpenAlphaJuno2Processor::readMemoryAndCartFromBoardLocked() {
-    if (!board_.isRomLoaded())
+void OpenAlphaJuno2Processor::readMemoryAndCartFromBoardLocked(bool force) {
+    if (!force && !board_.isRomLoaded())
         return;
     for (size_t i = 0; i < 64u; ++i) {
         aj2::PackedTone31 rMem{}, rCart{};
@@ -1353,8 +1372,8 @@ bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int 
             if (const auto* bb = findBundled(bundledBanks_, bankId); bb != nullptr && slotIdx >= 0 && slotIdx < static_cast<int>(bb->tones.size())) {
                 chosen = bb->tones[static_cast<size_t>(slotIdx)];
                 bName = bb->name;
-                prefix = (bankId == "preset") ? 'P' : 'U';
-                standaloneGroup_ = 0;
+                prefix = (bankId == "preset") ? 'P' : ((bankId == "alan_m") ? 'C' : 'U');
+                standaloneGroup_ = (bankId == "alan_m") ? 2 : 0;
                 found = true;
             }
         }
@@ -1364,7 +1383,38 @@ bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int 
         standaloneNum_ = static_cast<uint8_t>(slotIdx & 7);
         standalone_.setDisplaySlot(prefix, slotIdx % 64);
         setActiveBankMetaLocked(bankId.toRawUTF8(), bName.toRawUTF8(), slotIdx);
-        applyToneToActiveEngineLocked(chosen);
+        bool romTapCartForAlanM = false;
+        if (board_.isRomLoaded() && bankId == "alan_m" && board_.cartridgeInserted() && slotIdx >= 0 && slotIdx < 64) {
+            const auto expected = aj2::packTone31(chosen);
+            romTapCartForAlanM = (std::memcmp(board_.cartridge().data() + static_cast<size_t>(slotIdx) * 31u,
+                                              expected.data(), 31u) == 0);
+        }
+        const bool useRomButtons = board_.isRomLoaded()
+            && (bankId == "preset" || bankId == "memory" || bankId == "cartridge" || romTapCartForAlanM);
+        if (useRomButtons) {
+            auto tapHw = [&](aj2::Button b) {
+                board_.setButton(b, true);
+                board_.runMs(25.0);
+                board_.setButton(b, false);
+                board_.runMs(20.0);
+            };
+            const aj2::Button grpBtn = (bankId == "preset") ? aj2::Button::PresetGroup
+                : ((bankId == "memory") ? aj2::Button::MemoryGroup : aj2::Button::CartridgeGroup);
+            tapHw(grpBtn);
+            tapHw(static_cast<aj2::Button>(static_cast<int>(aj2::Button::Bank1) + static_cast<int>(standaloneBank_)));
+            tapHw(static_cast<aj2::Button>(static_cast<int>(aj2::Button::Num1) + static_cast<int>(standaloneNum_)));
+            const auto romTone = board_.readEditBufferTone();
+            prevRomParams_ = romTone.params;
+            syncLastToneUiLocked(romTone);
+            standalone_.setTone(chosen);
+            ++editGen_;
+        }
+        if (!useRomButtons) {
+            applyToneToActiveEngineLocked(chosen);
+            if (board_.isRomLoaded()) {
+                board_.runMs(60.0);
+            }
+        }
         patchDirty_.store(false, std::memory_order_relaxed);
         refreshSnapshotLocked();
     }
@@ -1484,6 +1534,8 @@ void OpenAlphaJuno2Processor::rebuildPatchManagerBanks() {
         banks.push_back(std::move(br));
     };
 
+    if (const auto* am = findBundled(bundledBanks_, "alan_m"))
+        addList("alan_m", am->name, suite::BankKind::Factory, true, 'C', am->tones);
     if (const auto* pre = findBundled(bundledBanks_, "preset"))
         addList("preset", pre->name, suite::BankKind::Factory, true, 'P', pre->tones);
     addList("memory", "Memory (M11-M88)", suite::BankKind::Factory, false, 'M',
@@ -1491,7 +1543,7 @@ void OpenAlphaJuno2Processor::rebuildPatchManagerBanks() {
     addList("cartridge", "M-64C Cartridge", suite::BankKind::Cartridge, false, 'C',
             { cartTones_.begin(), cartTones_.end() });
     for (const auto& bb : bundledBanks_) {
-        if (bb.id == "preset" || bb.id == "memory")
+        if (bb.id == "alan_m" || bb.id == "preset" || bb.id == "memory")
             continue;
         addList(bb.id, bb.name, suite::BankKind::Factory, true, 'F', bb.tones);
     }
@@ -1863,7 +1915,7 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
         if (juce::Base64::convertFromBase64(mos, b64)) {
             std::lock_guard<std::mutex> lock(boardMutex_);
             if (board_.loadNvramOnly(static_cast<const uint8_t*>(mos.getData()), mos.getDataSize()))
-                readMemoryAndCartFromBoardLocked();
+                readMemoryAndCartFromBoardLocked(true);
         }
     }
 
@@ -1877,16 +1929,52 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
 
     {
         std::lock_guard<std::mutex> lock(boardMutex_);
-        const char prefix = (restoredBankId == "memory") ? 'M' : ((restoredBankId == "cartridge") ? 'C' : 'P');
-        const char* bName = (restoredBankId == "memory") ? "Memory (M11-M88)"
-                          : ((restoredBankId == "cartridge") ? "M-64C Cartridge" : "Factory Preset (P11-P88)");
-        setActiveBankMetaLocked(restoredBankId.toRawUTF8(), bName, restoredSlot);
+        char prefix = 'P';
+        juce::String bName = "Factory Preset (P11-P88)";
+        standaloneGroup_ = 0;
+        aj2::Tone restoredTone = standalone_.tone();
+        if (const auto* bb = findBundled(bundledBanks_, restoredBankId)) {
+            prefix = (restoredBankId == "preset") ? 'P' : ((restoredBankId == "alan_m") ? 'C' : 'U');
+            bName = bb->name;
+            standaloneGroup_ = (restoredBankId == "alan_m") ? 2 : 0;
+            if (restoredSlot < static_cast<int>(bb->tones.size()))
+                restoredTone = bb->tones[static_cast<size_t>(restoredSlot)];
+        }
+        if (restoredBankId == "memory") {
+            prefix = 'M';
+            bName = "Memory (M11-M88)";
+            standaloneGroup_ = 1;
+            if (restoredSlot < 64)
+                restoredTone = memoryTones_[static_cast<size_t>(restoredSlot)];
+        }
+        if (restoredBankId == "cartridge") {
+            prefix = 'C';
+            bName = "M-64C Cartridge";
+            standaloneGroup_ = 2;
+            if (restoredSlot < 64)
+                restoredTone = cartTones_[static_cast<size_t>(restoredSlot)];
+        }
+        for (int i = 0; i < aj2::kToneParamCount; ++i) {
+            const int uiVal = juce::roundToInt(midiCc_.valueFor(aj2::kParamSpecs[static_cast<size_t>(i)].id));
+            restoredTone.params[static_cast<size_t>(i)] = aj2::uiToSysexValue(i, uiVal);
+        }
+        standaloneBank_ = static_cast<uint8_t>((restoredSlot / 8) & 7);
+        standaloneNum_ = static_cast<uint8_t>(restoredSlot & 7);
+        setActiveBankMetaLocked(restoredBankId.toRawUTF8(), bName.toRawUTF8(), restoredSlot);
         standalone_.setDisplaySlot(prefix, restoredSlot % 64);
         standalone_.setMasterTuneHz(extSettings_.rt.masterTuneA4Hz);
+        applyToneToActiveEngineLocked(restoredTone);
+        if (board_.isRomLoaded()) {
+            board_.runMs(40.0);
+            prevRomParams_ = board_.readEditBufferTone().params;
+        }
         syncApvtsToEngineLocked();
+        patchDirty_.store(false, std::memory_order_relaxed);
         refreshSnapshotLocked();
     }
     rebuildPatchManagerBanks();
+    suppress.reset();
+    lastSession_.onExternalStateRestored();
 }
 
 juce::AudioProcessorEditor* OpenAlphaJuno2Processor::createEditor() {
