@@ -153,7 +153,12 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     };
     stage_.addAndMakeVisible(volSlider_);
 
-    wheelBay_.setClassicBenderMode(proc_.getExtendedSettings().useClassicBender);
+    const auto initExt = proc_.getExtendedSettings();
+    wheelBay_.setClassicBenderMode(initExt.useClassicBender);
+    dial_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
+    volSlider_->setScrollWheelEnabled(initExt.scrollWheelEnabled);
+    wheelBay_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
+    pg300_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
     wheelBay_.onPitchChanged = [this](float b) { proc_.setPitchBend(b); };
     wheelBay_.onModWheelChanged = [this](float m) { proc_.setModWheel(m); };
     stage_.addAndMakeVisible(wheelBay_);
@@ -656,8 +661,19 @@ void OpenAlphaJuno2Editor::refreshFromProcessorNow() {
 void OpenAlphaJuno2Editor::syncUiFromSnapshot(const Aj2UiSnapshotPod& snap) {
     const bool ledsChanged = !(snap.leds == lastSnap_.leds);
     const bool slotChanged = (snap.activeGroup != lastSnap_.activeGroup || snap.activeSlot != lastSnap_.activeSlot);
+    const bool bankChanged = std::strcmp(snap.activeBankId, lastSnap_.activeBankId) != 0;
     const bool toastChanged = std::strcmp(snap.statusToast, lastSnap_.statusToast) != 0;
     lastSnap_ = snap;
+
+    if (bankChanged) {
+        const auto& banks = proc_.patchManager().banks();
+        for (size_t i = 0; i < banks.size(); ++i) {
+            if (banks[i].id == snap.activeBankId) {
+                bankBox_.setSelectedId(static_cast<int>(i) + 1, juce::dontSendNotification);
+                break;
+            }
+        }
+    }
 
     lcd_.setSnapshot(snap.lcd, (blinkTick_ & 16u) != 0u);
     keyboard_.setActiveNotes(snap.activeNotes);

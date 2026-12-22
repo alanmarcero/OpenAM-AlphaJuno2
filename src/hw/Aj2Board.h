@@ -75,6 +75,8 @@ public:
     void setCartridgeInserted(bool inserted) noexcept { cartInserted_ = inserted; }
     void setCartridgeProtected(bool protect) noexcept { cartProtected_ = protect; }
     void setMasterVolume(float gain01) noexcept { analog_.setMasterVolume(gain01); }
+    void setPortamentoTime(uint8_t val) noexcept { cpu_.setIram(0x6C, val & 0x7Fu); }
+    void setModSens(uint8_t val) noexcept { cpu_.setIram(0x6D, val & 0x7Fu); }
 
     bool memoryProtected() const noexcept { return memProtect_; }
     bool cartridgeInserted() const noexcept { return cartInserted_; }

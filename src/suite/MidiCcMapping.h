@@ -32,6 +32,68 @@ public:
         bool locked = false;
     };
 
+    struct Binding
+    {
+        int cc = -1;
+        float value = std::numeric_limits<float>::quiet_NaN();
+    };
+
+    struct CcRange
+    {
+        float minNorm = 0.0f;
+        float maxNorm = 1.0f;
+        float curve = 0.0f;
+        bool invert = false;
+    };
+
+    struct Entry final : juce::AudioProcessorParameter::Listener
+    {
+        Entry(juce::RangedAudioParameter &param, const std::atomic<float> &host)
+            : parameter(param), raw(host)
+        {
+            parameter.addListener(this);
+        }
+        ~Entry() override { parameter.removeListener(this); }
+
+        void parameterValueChanged(int, float) override { clearOverride(); }
+        void parameterGestureChanged(int, bool starting) override
+        {
+            if (starting)
+                clearOverride();
+        }
+
+        void clearOverride() noexcept
+        {
+            auto previous = binding.load();
+            while (std::isfinite(previous.value)
+                   && !binding.compare_exchange_weak(previous, {previous.cc, std::numeric_limits<float>::quiet_NaN()})) {}
+        }
+
+        float effectiveValue() const noexcept
+        {
+            const float value = binding.load().value;
+            return std::isfinite(value) ? value : raw.load();
+        }
+
+        juce::RangedAudioParameter &parameter;
+        const std::atomic<float> &raw;
+        std::atomic<Binding> binding{Binding{}};
+        std::atomic<CcRange> range{CcRange{}};
+        std::atomic<bool> locked{false};
+    };
+
+    const Entry *findEntry(juce::StringRef id) const noexcept { return find(id); }
+
+    static float valueForEntry(const Entry *entry) noexcept
+    {
+        return entry != nullptr ? entry->effectiveValue() : 0.0f;
+    }
+
+    static bool isLockedEntry(const Entry *entry) noexcept
+    {
+        return entry != nullptr && entry->locked.load(std::memory_order_relaxed);
+    }
+
     explicit MidiCcMapping(juce::AudioProcessorValueTreeState &state) : processor_(state.processor)
     {
         for (auto *parameter : processor_.getParameters()) {
@@ -669,57 +731,7 @@ public:
 private:
     static constexpr float kUnsetValue = std::numeric_limits<float>::quiet_NaN();
 
-    struct Binding
-    {
-        int cc = -1;
-        float value = kUnsetValue;
-    };
-
-    struct CcRange
-    {
-        float minNorm = 0.0f;
-        float maxNorm = 1.0f;
-        float curve = 0.0f;
-        bool invert = false;
-    };
-
     static_assert(std::atomic<Binding>::is_always_lock_free);
-
-    struct Entry final : juce::AudioProcessorParameter::Listener
-    {
-        Entry(juce::RangedAudioParameter &param, const std::atomic<float> &host)
-            : parameter(param), raw(host)
-        {
-            parameter.addListener(this);
-        }
-        ~Entry() override { parameter.removeListener(this); }
-
-        void parameterValueChanged(int, float) override { clearOverride(); }
-        void parameterGestureChanged(int, bool starting) override
-        {
-            if (starting)
-                clearOverride();
-        }
-
-        void clearOverride() noexcept
-        {
-            auto previous = binding.load();
-            while (std::isfinite(previous.value)
-                   && !binding.compare_exchange_weak(previous, {previous.cc, kUnsetValue})) {}
-        }
-
-        float effectiveValue() const noexcept
-        {
-            const float value = binding.load().value;
-            return std::isfinite(value) ? value : raw.load();
-        }
-
-        juce::RangedAudioParameter &parameter;
-        const std::atomic<float> &raw;
-        std::atomic<Binding> binding{Binding{}};
-        std::atomic<CcRange> range{CcRange{}};
-        std::atomic<bool> locked{false};
-    };
 
     void setNormalizedParam(Entry &entry, float norm01)
     {

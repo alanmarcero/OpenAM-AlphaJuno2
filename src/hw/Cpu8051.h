@@ -61,6 +61,7 @@ public:
     uint8_t ie() const { return ie_; }
     uint8_t t2con() const { return t2con_; }
     uint8_t iram(uint8_t addr) const { return iram_[addr]; }
+    void setIram(uint8_t addr, uint8_t val) noexcept { iram_[addr] = val; }
     uint64_t illegalCount() const { return illegalCount_; }
     uint64_t totalCycles() const { return totalCycles_; }
     bool hasRom() const { return romSize_ > 0; }

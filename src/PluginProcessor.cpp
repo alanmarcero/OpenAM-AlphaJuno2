@@ -135,8 +135,15 @@ OpenAlphaJuno2Processor::OpenAlphaJuno2Processor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "OpenAlphaJuno2State", createParameterLayout()) {
     mappedNoteForInput_.fill(-1);
-    for (int i = 0; i < aj2::kToneParamCount; ++i)
+    ccMasterVol_ = midiCc_.findEntry("master_volume");
+    ccPortaTime_ = midiCc_.findEntry("porta_time");
+    ccModSens_ = midiCc_.findEntry("mod_sens");
+    ccPortaOn_ = midiCc_.findEntry("porta_on");
+    ccMasterTune_ = midiCc_.findEntry("master_tune");
+    for (int i = 0; i < aj2::kToneParamCount; ++i) {
         lastToneUi_[static_cast<size_t>(i)] = static_cast<int>(aj2::kParamSpecs[static_cast<size_t>(i)].defaultUi);
+        ccTone_[static_cast<size_t>(i)] = midiCc_.findEntry(aj2::kParamSpecs[static_cast<size_t>(i)].id);
+    }
 
     userBanksRoot_ = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
                          .getChildFile("Alan Marcero")
@@ -591,13 +598,13 @@ void OpenAlphaJuno2Processor::applyStandalonePanelButtonLocked(aj2::Button btn, 
 void OpenAlphaJuno2Processor::syncApvtsToEngineLocked() {
     if (suppressApvtsPush_.load(std::memory_order_acquire))
         return;
-    const float masterGain = std::clamp(midiCc_.valueFor("master_volume"), 0.0f, 1.5f);
+    const float masterGain = std::clamp(MidiCcMapping::valueForEntry(ccMasterVol_), 0.0f, 1.5f);
     board_.setMasterVolume(std::min(1.0f, masterGain));
     standalone_.setMasterVolume(std::min(1.0f, masterGain));
 
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
         const auto& sp = aj2::kParamSpecs[static_cast<size_t>(i)];
-        const int uiVal = std::clamp(juce::roundToInt(midiCc_.valueFor(sp.id)), 0, static_cast<int>(sp.uiMax));
+        const int uiVal = std::clamp(juce::roundToInt(MidiCcMapping::valueForEntry(ccTone_[static_cast<size_t>(i)])), 0, static_cast<int>(sp.uiMax));
         if (uiVal == lastToneUi_[static_cast<size_t>(i)])
             continue;
         lastToneUi_[static_cast<size_t>(i)] = uiVal;
@@ -612,25 +619,38 @@ void OpenAlphaJuno2Processor::syncApvtsToEngineLocked() {
         standalone_.setParamSysex(static_cast<uint8_t>(i), sxVal);
     }
 
-    const int pt = std::clamp(juce::roundToInt(midiCc_.valueFor("porta_time")), 0, 127);
+    const int pt = std::clamp(juce::roundToInt(MidiCcMapping::valueForEntry(ccPortaTime_)), 0, 127);
     if (pt != lastPortaTimeUi_) {
         lastPortaTimeUi_ = pt;
         standalone_.setPortamentoTime(static_cast<uint8_t>(pt));
+        if (board_.isRomLoaded()) {
+            board_.setPortamentoTime(static_cast<uint8_t>(pt));
+            const uint8_t cc5[3] = { static_cast<uint8_t>(0xB0 | board_.midiChannel()), 5, static_cast<uint8_t>(pt) };
+            board_.sendMidiMessage(cc5, 3);
+        }
     }
-    const int ms = std::clamp(juce::roundToInt(midiCc_.valueFor("mod_sens")), 0, 127);
+    const int ms = std::clamp(juce::roundToInt(MidiCcMapping::valueForEntry(ccModSens_)), 0, 127);
     if (ms != lastModSensUi_) {
         lastModSensUi_ = ms;
         standalone_.setModSens(static_cast<uint8_t>(ms));
+        if (board_.isRomLoaded())
+            board_.setModSens(static_cast<uint8_t>(ms));
     }
-    const bool po = midiCc_.valueFor("porta_on") > 0.5f;
+    const bool po = MidiCcMapping::valueForEntry(ccPortaOn_) > 0.5f;
     if (po != lastPortaOnUi_) {
         lastPortaOnUi_ = po;
         standalone_.setPortamentoOn(po);
+        if (board_.isRomLoaded()) {
+            const uint8_t cc65[3] = { static_cast<uint8_t>(0xB0 | board_.midiChannel()), 65,
+                                      static_cast<uint8_t>(po ? 127 : 0) };
+            board_.sendMidiMessage(cc65, 3);
+        }
     }
-    const float tune = std::clamp(midiCc_.valueFor("master_tune"), 430.0f, 454.0f);
+    const float tune = std::clamp(MidiCcMapping::valueForEntry(ccMasterTune_), 430.0f, 454.0f);
     if (std::abs(tune - lastMasterTuneUi_) > 0.01f) {
         lastMasterTuneUi_ = tune;
         standalone_.setMasterTuneHz(static_cast<double>(tune));
+        board_.analog().setDcoPitchScale((12000000.0 / 134217728.0) * (static_cast<double>(tune) / 440.0));
     }
 }
 
@@ -918,12 +938,26 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
     }
 
     // The engine takes master_volume up to 1.0. The limiter applies the rest with per-sample smoothing.
-    safetyLimiter_.setMasterVolumeDb(20.0f * std::log10(std::max(1.0f, midiCc_.valueFor("master_volume"))));
+    safetyLimiter_.setMasterVolumeDb(20.0f * std::log10(std::max(1.0f, MidiCcMapping::valueForEntry(ccMasterVol_))));
     safetyLimiter_.process(outL, outR, numSamples);
 
     if (board_.isRomLoaded() && ++romSyncDecim_ >= 12) {
         romSyncDecim_ = 0;
         const auto cur = board_.readEditBufferTone();
+        const uint8_t patchCode = board_.currentPatchCode();
+        const bool isCart = board_.isCartridgeSelected();
+        if (patchCode != prevRomPatchCode_ || isCart != prevRomCart_) {
+            prevRomPatchCode_ = patchCode;
+            prevRomCart_ = isCart;
+            const int slot = static_cast<int>(patchCode & 0x3Fu);
+            if (isCart)
+                setActiveBankMetaLocked("cartridge", "M-64C Cartridge", slot);
+            else if ((patchCode & 0x40u) != 0u)
+                setActiveBankMetaLocked("preset", "Factory Preset (P11-P88)", slot);
+            else
+                setActiveBankMetaLocked("memory", "Memory (M11-M88)", slot);
+            ++editGen_;
+        }
         if (cur.params != prevRomParams_) {
             prevRomParams_ = cur.params;
             syncLastToneUiLocked(cur);
@@ -1027,6 +1061,9 @@ void OpenAlphaJuno2Processor::syncApvtsFromSnapshotIfNeeded(const Aj2UiSnapshotP
         const int uiVal = aj2::sysexToUiValue(i, snap.toneSysex[static_cast<size_t>(i)]);
         setParamPlainUnlocked(apvts, sp.id, static_cast<float>(uiVal));
     }
+    setParamPlainUnlocked(apvts, "porta_time", static_cast<float>(snap.portaTime));
+    setParamPlainUnlocked(apvts, "mod_sens", static_cast<float>(snap.modSens));
+    setParamPlainUnlocked(apvts, "porta_on", snap.portaOn ? 1.0f : 0.0f);
     suppressApvtsPush_.store(false, std::memory_order_release);
 }
 
@@ -1049,6 +1086,8 @@ bool OpenAlphaJuno2Processor::loadRomFromMemory(const uint8_t* data, size_t size
         tapHw(aj2::Button::Bank1);
         tapHw(aj2::Button::Num1);
         prevRomParams_ = board_.readEditBufferTone().params;
+        prevRomPatchCode_ = board_.currentPatchCode();
+        prevRomCart_ = board_.isCartridgeSelected();
         for (int i = 0; i < aj2::kToneParamCount; ++i)
             lastToneUi_[static_cast<size_t>(i)] = aj2::sysexToUiValue(i, prevRomParams_[static_cast<size_t>(i)]);
         setActiveBankMetaLocked("alan_m", "Alan M Bank A", 0);
@@ -1405,6 +1444,8 @@ bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int 
             tapHw(static_cast<aj2::Button>(static_cast<int>(aj2::Button::Num1) + static_cast<int>(standaloneNum_)));
             const auto romTone = board_.readEditBufferTone();
             prevRomParams_ = romTone.params;
+            prevRomPatchCode_ = board_.currentPatchCode();
+            prevRomCart_ = board_.isCartridgeSelected();
             syncLastToneUiLocked(romTone);
             standalone_.setTone(chosen);
             ++editGen_;
@@ -1413,6 +1454,8 @@ bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int 
             applyToneToActiveEngineLocked(chosen);
             if (board_.isRomLoaded()) {
                 board_.runMs(60.0);
+                prevRomPatchCode_ = board_.currentPatchCode();
+                prevRomCart_ = board_.isCartridgeSelected();
             }
         }
         patchDirty_.store(false, std::memory_order_relaxed);
@@ -1890,7 +1933,7 @@ void OpenAlphaJuno2Processor::getStateInformation(juce::MemoryBlock& destData) {
 void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBytes) {
     if (lastSession_.shouldIgnoreIncomingState())
         return;
-    const auto suppress = lastSession_.suppressMarkingDirty();
+    std::optional<suite::LastSessionState::ScopedSuppression> suppress(lastSession_.suppressMarkingDirty());
     auto xml = getXmlFromBinary(data, sizeInBytes);
     if (xml == nullptr || !xml->hasTagName("OpenAMAlphaJuno2"))
         return;
@@ -1967,6 +2010,8 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
         if (board_.isRomLoaded()) {
             board_.runMs(40.0);
             prevRomParams_ = board_.readEditBufferTone().params;
+            prevRomPatchCode_ = board_.currentPatchCode();
+            prevRomCart_ = board_.isCartridgeSelected();
         }
         syncApvtsToEngineLocked();
         patchDirty_.store(false, std::memory_order_relaxed);

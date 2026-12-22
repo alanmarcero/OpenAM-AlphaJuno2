@@ -239,14 +239,31 @@ public:
 
     void updateTelemetry(float peakL, float peakR, float grDb, bool clipped, int voices, float cpuPct)
     {
-        peakL_ = std::clamp(peakL, 0.0f, 1.5f);
-        peakR_ = std::clamp(peakR, 0.0f, 1.5f);
-        grDb_ = std::clamp(grDb, 0.0f, 24.0f);
-        clipped_ = clipped;
-        voices_ = std::max(0, voices);
-        cpuPct_ = std::clamp(cpuPct, 0.0f, 100.0f);
-        if (panicFlashTicks_ > 0)
+        const float nPeakL = std::clamp(peakL, 0.0f, 1.5f);
+        const float nPeakR = std::clamp(peakR, 0.0f, 1.5f);
+        const float nGrDb = std::clamp(grDb, 0.0f, 24.0f);
+        const int nVoices = std::max(0, voices);
+        const float nCpuPct = std::clamp(cpuPct, 0.0f, 100.0f);
+        const bool flashTick = (panicFlashTicks_ > 0);
+        if (flashTick)
             --panicFlashTicks_;
+        const bool changed = flashTick
+                          || std::abs(nPeakL - peakL_) > 0.002f
+                          || std::abs(nPeakR - peakR_) > 0.002f
+                          || (nPeakL == 0.0f && peakL_ != 0.0f)
+                          || (nPeakR == 0.0f && peakR_ != 0.0f)
+                          || std::abs(nGrDb - grDb_) > 0.05f
+                          || (clipped != clipped_)
+                          || (nVoices != voices_)
+                          || (static_cast<int>(std::round(nCpuPct)) != static_cast<int>(std::round(cpuPct_)));
+        if (!changed)
+            return;
+        peakL_ = nPeakL;
+        peakR_ = nPeakR;
+        grDb_ = nGrDb;
+        clipped_ = clipped;
+        voices_ = nVoices;
+        cpuPct_ = nCpuPct;
         repaint(meterBounds_);
     }
 

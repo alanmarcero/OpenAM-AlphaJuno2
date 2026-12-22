@@ -241,6 +241,12 @@ private:
     std::array<aj2::Tone, 64> cartTones_{};
 
     MidiCcMapping midiCc_{ apvts };
+    const MidiCcMapping::Entry* ccMasterVol_ = nullptr;
+    const MidiCcMapping::Entry* ccPortaTime_ = nullptr;
+    const MidiCcMapping::Entry* ccModSens_ = nullptr;
+    const MidiCcMapping::Entry* ccPortaOn_ = nullptr;
+    const MidiCcMapping::Entry* ccMasterTune_ = nullptr;
+    std::array<const MidiCcMapping::Entry*, aj2::kToneParamCount> ccTone_{};
     suite::StateUndoManager undo_;
     suite::AbCompareSlots abSlots_;
     suite::ExtendedSettings extSettings_;
@@ -273,7 +279,7 @@ private:
     bool holdPedal_ = false;
 
     // Standalone front-panel edit cursor state
-    uint8_t standaloneGroup_ = 0; // 0=Preset, 1=Memory, 2=Cartridge
+    uint8_t standaloneGroup_ = 2; // 0=Preset, 1=Memory, 2=Cartridge
     uint8_t standaloneBank_ = 0;  // 0..7
     uint8_t standaloneNum_ = 0;   // 0..7
     int standaloneLcdParam_ = 0;  // 0..35
@@ -303,6 +309,8 @@ private:
     bool demoFrozen_ = false;
     bool autoDiscoverEnabled_ = true;
     int romSyncDecim_ = 0;
+    uint8_t prevRomPatchCode_ = 0xFF;
+    bool prevRomCart_ = false;
     std::array<uint8_t, aj2::kToneParamCount> prevRomParams_{};
 
     std::atomic<bool> patchDirty_{ false };

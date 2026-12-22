@@ -221,6 +221,25 @@ void Pg300Panel::wirePerfControl(Aj2Control* ctrl, const juce::String& id, int m
 }
 
 void Pg300Panel::syncFromSnapshot(const Aj2UiSnapshotPod& snap) {
+    bool bayDirty = (snap.cartInserted != lastSnap_.cartInserted)
+                 || (snap.cartProtect != lastSnap_.cartProtect)
+                 || (snap.memProtect != lastSnap_.memProtect)
+                 || (snap.portaOn != lastSnap_.portaOn)
+                 || (snap.hpfStep != lastSnap_.hpfStep)
+                 || (snap.chorusOn != lastSnap_.chorusOn)
+                 || (std::abs(snap.peakL - lastSnap_.peakL) > 0.002f)
+                 || (std::abs(snap.peakR - lastSnap_.peakR) > 0.002f)
+                 || (std::memcmp(snap.toneSysex.data(), lastSnap_.toneSysex.data(), snap.toneSysex.size()) != 0);
+    if (!bayDirty) {
+        for (int v = 0; v < 6; ++v) {
+            if (snap.voices[static_cast<size_t>(v)].active != lastSnap_.voices[static_cast<size_t>(v)].active
+                || std::abs(snap.voices[static_cast<size_t>(v)].vcaCv - lastSnap_.voices[static_cast<size_t>(v)].vcaCv) > 0.01f
+                || snap.voices[static_cast<size_t>(v)].active) {
+                bayDirty = true;
+                break;
+            }
+        }
+    }
     lastSnap_ = snap;
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
         const auto& sp = aj2::kParamSpecs[static_cast<size_t>(i)];
@@ -232,15 +251,17 @@ void Pg300Panel::syncFromSnapshot(const Aj2UiSnapshotPod& snap) {
     if (modSensCtrl_ != nullptr) modSensCtrl_->setNormValueFromHost(static_cast<float>(snap.modSens) / 127.0f);
     if (portaTimeCtrl_ != nullptr) portaTimeCtrl_->setNormValueFromHost(static_cast<float>(snap.portaTime) / 127.0f);
 
-    cartInsBtn_.setButtonText(snap.cartInserted ? "M-64C: INSERTED" : "M-64C: EJECTED");
-    cartProtBtn_.setButtonText(snap.cartProtect ? "CART PROT: ON" : "CART PROT: OFF");
-    memProtBtn_.setButtonText(snap.memProtect ? "MEM PROT: ON" : "MEM PROT: OFF");
-    portaBtn_.setButtonText(snap.portaOn ? "PORTA: ON" : "PORTA: OFF");
-    cartInsBtn_.setColour(juce::TextButton::buttonColourId, snap.cartInserted ? juce::Colour(0xff1e4554) : Palette::kBayCard);
-    cartProtBtn_.setColour(juce::TextButton::buttonColourId, snap.cartProtect ? juce::Colour(0xff5a2620) : Palette::kBayCard);
-    memProtBtn_.setColour(juce::TextButton::buttonColourId, snap.memProtect ? juce::Colour(0xff5a2620) : Palette::kBayCard);
-    portaBtn_.setColour(juce::TextButton::buttonColourId, snap.portaOn ? juce::Colour(0xff1e4554) : Palette::kBayCard);
-    repaint(bayRect_);
+    if (bayDirty) {
+        cartInsBtn_.setButtonText(snap.cartInserted ? "M-64C: INSERTED" : "M-64C: EJECTED");
+        cartProtBtn_.setButtonText(snap.cartProtect ? "CART PROT: ON" : "CART PROT: OFF");
+        memProtBtn_.setButtonText(snap.memProtect ? "MEM PROT: ON" : "MEM PROT: OFF");
+        portaBtn_.setButtonText(snap.portaOn ? "PORTA: ON" : "PORTA: OFF");
+        cartInsBtn_.setColour(juce::TextButton::buttonColourId, snap.cartInserted ? juce::Colour(0xff1e4554) : Palette::kBayCard);
+        cartProtBtn_.setColour(juce::TextButton::buttonColourId, snap.cartProtect ? juce::Colour(0xff5a2620) : Palette::kBayCard);
+        memProtBtn_.setColour(juce::TextButton::buttonColourId, snap.memProtect ? juce::Colour(0xff5a2620) : Palette::kBayCard);
+        portaBtn_.setColour(juce::TextButton::buttonColourId, snap.portaOn ? juce::Colour(0xff1e4554) : Palette::kBayCard);
+        repaint(bayRect_);
+    }
 }
 
 void Pg300Panel::setScrollWheelEnabled(bool enabled) {
@@ -685,8 +706,10 @@ void Pg300Panel::paint(juce::Graphics& g) {
     // Drop shadow grounding the PG-300 unit on the studio deck.
     g.setColour(juce::Colour(0xb0000000));
     g.fillRoundedRectangle(pgRect_.toFloat().translated(4.0f, 6.0f), 5.0f);
-    if (shellCache_.isValid())
+    if (shellCache_.isValid()) {
+        g.setColour(juce::Colours::white);
         g.drawImage(shellCache_, pgRect_.toFloat());
+    }
 
     paintPg300Silkscreen(g);
     paintStudioSideBay(g);
