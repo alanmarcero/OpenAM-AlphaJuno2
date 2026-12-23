@@ -638,7 +638,7 @@ struct ExtendedSettings
     bool tooltipsEnabled = true;
     bool hoverBarEnabled = false;
     bool keyboardVisible = true;
-    bool useClassicBender = false; // false = JX-8P Pitch/Mod wheels, true = circular Roland bender torus
+    bool useClassicBender = false; // false = Pitch/Mod wheels, true = classic horizontal bender lever
     juce::String userLibraryDir;
     juce::String sclFilePath;
     juce::String kbmFilePath;

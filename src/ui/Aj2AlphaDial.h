@@ -6,7 +6,7 @@
 
 namespace aj2_ui {
 
-// Iconic recessed gloss-black Roland Alpha Dial (RABD104, 22485102) with rotating finger dimple.
+// Iconic recessed gloss-black Alpha Dial (RABD104, 22485102) with rotating finger dimple.
 // Supports smooth vertical/circular drag and scroll-wheel detent stepping.
 class Aj2AlphaDial final : public juce::Component {
 public:

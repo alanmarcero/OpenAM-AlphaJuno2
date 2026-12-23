@@ -22,7 +22,7 @@ struct PanelLeds {
     bool operator==(const PanelLeds& o) const = default;
 };
 
-// All 35 physical front-panel buttons of the 1985 Roland Alpha Juno-2 (JU-2).
+// All 35 physical front-panel buttons of the 1985 Alpha Juno-2 (JU-2).
 // 32 are on the 4x8 IC18 switch matrix (Service Notes Fig. 3); 3 are direct on CPU P1.0..P1.2.
 enum class Button : uint8_t {
     // Matrix T0 (0xFE)
@@ -38,7 +38,7 @@ enum class Button : uint8_t {
     Count = 35
 };
 
-// Cycle-timed Roland Alpha Juno-2 digital/analog hardware board emulator.
+// Cycle-timed Alpha Juno-2 digital/analog hardware board emulator.
 // Intel 8032 @ 12.0 MHz XTAL (1.0 MHz Mcycles) -> IC18 gate array -> LM16155B LCD,
 // MB87123 DCO, 12-bit DAC + 2x NJU7302 S&H, 6x IR3R05 VCF/VCA, 4-step HPF, dual MN3009 chorus.
 class Aj2Board {

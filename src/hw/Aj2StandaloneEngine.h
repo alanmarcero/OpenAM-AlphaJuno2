@@ -11,7 +11,7 @@
 
 namespace aj2 {
 
-// Zero-ROM 6-voice Roland Alpha Juno-2 engine driving the exact same Aj2Analog silicon
+// Zero-ROM 6-voice Alpha Juno-2 engine driving the exact same Aj2Analog silicon
 // (MB87123 DCO + 6x IR3R05 VCF/VCA + global 4-step HPF + dual MN3009 BBD chorus).
 class Aj2StandaloneEngine {
 public:

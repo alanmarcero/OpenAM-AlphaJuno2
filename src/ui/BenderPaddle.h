@@ -10,7 +10,7 @@ namespace aj2_ui {
 // Lower-left performance bay beside C2 supporting BOTH:
 //  - Default (useClassicBender == false): Alpha Juno-2 styled twin vertical ribbed PITCH
 //    (spring-return vermilion bar) and MOD (latching CC 1 sky-cyan bar) wheels.
-//  - Classic (useClassicBender == true): Authentic 1985 Roland Alpha Juno-2 horizontal-slot
+//  - Classic (useClassicBender == true): Authentic 1985 Alpha Juno-2 horizontal-slot
 //    PB-14 2-axis Pitch Bender / Modulation lever.
 class PerformanceWheelBay final : public juce::Component {
 public:

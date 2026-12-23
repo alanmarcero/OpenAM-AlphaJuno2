@@ -99,7 +99,7 @@ void testPackAndFrames() {
 
     // Handshake DAT (0x42) + checksum verification
     auto dat = aj2::encodeDatPacket(bank, 0, 0);
-    check(dat.size() == 263u && aj2::verifyRolandChecksum(dat.data() + 5, 256, dat[261]), "DAT 263 B checksum");
+    check(dat.size() == 263u && aj2::verifySysexChecksum(dat.data() + 5, 256, dat[261]), "DAT 263 B checksum");
     const auto pDat = aj2::parseSysexStream(dat.data(), dat.size());
     check(pDat.tones.size() == 4u && pDat.invalidFrames == 0, "DAT valid parse");
     dat[261] ^= 0x01;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Clocked dual MN3009 + MN3101 stereo BBD chorus modeled on the Roland Alpha Juno-2
+// Clocked dual MN3009 + MN3101 stereo BBD chorus modeled on the Alpha Juno-2
 // Chorus Board 7616114000 (Service Notes p. 20), reusing adaptive oversampling and
 // boxcar-integrated MN3009 primitives from OpenAM-SX240 BbdEnsemble / Ssm2044Filter.
 #pragma once

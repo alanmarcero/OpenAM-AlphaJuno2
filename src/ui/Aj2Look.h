@@ -16,7 +16,7 @@ inline bool isMenuTrigger(const juce::MouseEvent& e) noexcept {
     return e.mods.isPopupMenu() || e.mods.isAltDown();
 }
 
-// Calibrated 1985 Roland Alpha Juno-2 (JU-2) & PG-300 palette (sampled from factory photos).
+// Calibrated 1985 Alpha Juno-2 (JU-2) & PG-300 palette (sampled from factory photos).
 namespace Palette {
     inline const juce::Colour kTopBarBg       { 0xff141416 };
     inline const juce::Colour kTopBarBorder   { 0xff2e2c29 };
@@ -74,7 +74,7 @@ namespace Palette {
     inline const juce::Colour kLedRed         { 0xffff2c2c };
     inline const juce::Colour kLedHalo        { 0xffe01c1c };
 
-    // Roland PG-300 satin warm medium-charcoal shell (matches pg300_rvb.jpg)
+    // PG-300 satin warm medium-charcoal shell (matches pg300_rvb.jpg)
     inline const juce::Colour kPgShellHi      { 0xff6e6e68 };
     inline const juce::Colour kPgShellMid     { 0xff5c5c56 };
     inline const juce::Colour kPgShellLo      { 0xff494944 };
@@ -119,7 +119,7 @@ public:
     juce::Image bakePg300Shell(int logicalW, int logicalH, double scaleFactor) const;
 
     // Vector emblems & silkscreen charts (drawn crisp after bloom at device resolution).
-    void drawRolandWordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const;
+    void drawBrandWordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const;
     void drawAlphaJuno2Wordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const;
     void drawPg300Wordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const;
     void drawReferenceCharts(juce::Graphics& g, juce::Rectangle<float> tuneMidiRect,

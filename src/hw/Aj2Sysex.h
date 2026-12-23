@@ -10,7 +10,7 @@
 
 namespace aj2 {
 
-constexpr uint8_t kRolandId = 0x41;
+constexpr uint8_t kSysexMfrId = 0x41;
 constexpr uint8_t kModelAlphaJuno = 0x23;
 constexpr uint8_t kFormatTone = 0x20;
 constexpr uint8_t kGroupTone = 0x01;
@@ -63,8 +63,8 @@ char indexToChar(uint8_t idx) noexcept;
 PackedTone31 packTone31(const Tone& tone) noexcept;
 Tone unpackTone31(const PackedTone31& rec) noexcept;
 
-uint8_t computeRolandChecksum(const uint8_t* data, size_t len) noexcept;
-bool verifyRolandChecksum(const uint8_t* data, size_t len, uint8_t checksum) noexcept;
+uint8_t computeSysexChecksum(const uint8_t* data, size_t len) noexcept;
+bool verifySysexChecksum(const uint8_t* data, size_t len, uint8_t checksum) noexcept;
 bool isMidiLegalSysex(const uint8_t* data, size_t len) noexcept;
 
 std::vector<uint8_t> encodeApr(const Tone& tone, uint8_t channel = 0, bool includeExtPerf = false);

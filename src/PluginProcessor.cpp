@@ -128,6 +128,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout OpenAlphaJuno2Processor::cre
             static_cast<int>(sp.defaultUi), attrs));
     }
     layout.add(std::move(tone));
+    layout.add(suite::createAnalogUnisonParamGroup());
     return layout;
 }
 
@@ -140,6 +141,13 @@ OpenAlphaJuno2Processor::OpenAlphaJuno2Processor()
     ccModSens_ = midiCc_.findEntry("mod_sens");
     ccPortaOn_ = midiCc_.findEntry("porta_on");
     ccMasterTune_ = midiCc_.findEntry("master_tune");
+    ccUnisonOn_ = midiCc_.findEntry(suite::kParamUnisonOn);
+    ccUnisonModel_ = midiCc_.findEntry(suite::kParamUnisonModel);
+    ccUnisonVoices_ = midiCc_.findEntry(suite::kParamUnisonVoices);
+    ccUnisonDetune_ = midiCc_.findEntry(suite::kParamUnisonDetune);
+    ccUnisonSpread_ = midiCc_.findEntry(suite::kParamUnisonSpread);
+    ccUnisonBody_ = midiCc_.findEntry(suite::kParamUnisonBody);
+    ccUnisonVintage_ = midiCc_.findEntry(suite::kParamUnisonVintage);
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
         lastToneUi_[static_cast<size_t>(i)] = static_cast<int>(aj2::kParamSpecs[static_cast<size_t>(i)].defaultUi);
         ccTone_[static_cast<size_t>(i)] = midiCc_.findEntry(aj2::kParamSpecs[static_cast<size_t>(i)].id);
@@ -233,6 +241,7 @@ void OpenAlphaJuno2Processor::prepareToPlay(double sampleRate, int /*samplesPerB
     sampleRate_ = std::max(8000.0, sampleRate);
     board_.setSampleRate(sampleRate_);
     standalone_.setSampleRate(sampleRate_);
+    unisonEnsemble_.prepare(sampleRate_);
     safetyLimiter_.prepare(sampleRate_);
     const auto mode = suite::SafetyLimiter::effectiveMode(extSettings_.rt.limiterMode, extSettings_.rt.zeroLatencyMode);
     safetyLimiter_.setMode(mode);
@@ -244,9 +253,15 @@ void OpenAlphaJuno2Processor::prepareToPlay(double sampleRate, int /*samplesPerB
     refreshSnapshotLocked();
 }
 
+void OpenAlphaJuno2Processor::releaseResources() {
+    std::lock_guard<std::mutex> lock(boardMutex_);
+    unisonEnsemble_.reset();
+}
+
 void OpenAlphaJuno2Processor::reset() {
     std::lock_guard<std::mutex> lock(boardMutex_);
     sendPanicLocked();
+    unisonEnsemble_.reset();
     safetyLimiter_.reset();
     refreshSnapshotLocked();
 }
@@ -663,7 +678,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             return;
         }
         // Zero-allocation RT-safe handling for Alpha Juno IPR (0x36) and APR (0x35) frames.
-        if (sz >= 10u && raw[0] == 0xF0u && raw[1] == aj2::kRolandId
+        if (sz >= 10u && raw[0] == 0xF0u && raw[1] == aj2::kSysexMfrId
             && raw[4] == aj2::kModelAlphaJuno && raw[5] == aj2::kFormatTone && raw[6] == aj2::kGroupTone) {
             if (raw[2] == aj2::kOpIpr) {
                 for (size_t pos = 7u; pos + 2u < sz; pos += 2u) {
@@ -935,6 +950,18 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
         uint8_t tx = 0;
         while (board_.popMidiTx(tx))
             midiOutFramer_.pushByteToMidiBuffer(tx, 0, midiMessages);
+    }
+
+    {
+        suite::AnalogUnisonEnsemble::Params up;
+        up.enabled = MidiCcMapping::valueForEntry(ccUnisonOn_) >= 0.5f;
+        up.model = std::clamp(juce::roundToInt(MidiCcMapping::valueForEntry(ccUnisonModel_)), 0, 2);
+        up.voices = std::clamp(juce::roundToInt(MidiCcMapping::valueForEntry(ccUnisonVoices_)), 2, 12);
+        up.detuneCents = std::clamp(MidiCcMapping::valueForEntry(ccUnisonDetune_), 0.0f, 50.0f);
+        up.spread = std::clamp(MidiCcMapping::valueForEntry(ccUnisonSpread_) * 0.01f, 0.0f, 1.0f);
+        up.body = std::clamp(MidiCcMapping::valueForEntry(ccUnisonBody_) * 0.01f, 0.0f, 1.0f);
+        up.vintage = std::clamp(MidiCcMapping::valueForEntry(ccUnisonVintage_) * 0.01f, 0.0f, 1.0f);
+        unisonEnsemble_.process(outL, outR, numSamples, up);
     }
 
     // The engine takes master_volume up to 1.0. The limiter applies the rest with per-sample smoothing.
@@ -1512,7 +1539,7 @@ void OpenAlphaJuno2Processor::setDemoActiveNotes(const std::vector<int>& notes) 
 suite::HardwareRomInfo OpenAlphaJuno2Processor::buildHardwareRomInfo() const {
     suite::HardwareRomInfo info;
     info.isHardwareEmulator = true;
-    info.expectedFiles = "Roland Alpha Juno-2 16 KB EPROM (27C128): v2.5U (CRC32 13B9E68E), v2.4 (BFEDDA17), or v2.5 OLED mod (1BCA5BC6)";
+    info.expectedFiles = "Alpha Juno-2 16 KB EPROM (27C128): v2.5U (CRC32 13B9E68E), v2.4 (BFEDDA17), or v2.5 OLED mod (1BCA5BC6)";
     std::lock_guard<std::mutex> lock(boardMutex_);
     if (board_.isRomLoaded()) {
         const auto& m = board_.romInfo();
@@ -1962,13 +1989,15 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
         }
     }
 
-    if (auto* apvtsXml = xml->getChildByName(apvts.state.getType())) {
+    const auto* apvtsXml = xml->getChildByName(apvts.state.getType());
+    if (apvtsXml != nullptr) {
         const auto tree = juce::ValueTree::fromXml(*apvtsXml);
         if (tree.isValid()) {
             apvts.replaceState(tree);
             midiCc_.restoreState(tree);
         }
     }
+    suite::resetMissingUnisonParams(apvts, apvtsXml);
 
     {
         std::lock_guard<std::mutex> lock(boardMutex_);

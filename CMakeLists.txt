@@ -1,4 +1,4 @@
-# OpenAM-AlphaJuno2: Hardware-Level 1985 Roland Alpha Juno-2 (JU-2) & PG-300 Emulator
+# OpenAM-AlphaJuno2: Hardware-Level 1985 Alpha Juno-2 (JU-2) & PG-300 Emulator
 cmake_minimum_required(VERSION 3.22)
 
 if(APPLE)
@@ -24,7 +24,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(OpenAMSuite)
 include(CTest)
 
-option(OPENAM_AJ2_TRADEMARK_FREE "Swap Roland branding on the faceplate to OpenAM-AlphaJuno2" OFF)
+option(OPENAM_AJ2_TRADEMARK_FREE "Use debranded OpenAM faceplate wordmarks" ON)
 option(OPENAM_AJ2_BUILD_PLUGIN "Build JUCE VST3 / AU / LV2 / CLAP / Standalone plugin" ON)
 option(OPENAM_AJ2_BUILD_TESTS "Build pure C++20 hardware, DSP, SysEx, and standalone tests" ON)
 set(OPENAM_AJ2_EMBED_ROM_PATH "" CACHE FILEPATH "Optional private path to embed a 16 KB Alpha Juno-2 EPROM at build time (empty by default)")
@@ -111,7 +111,7 @@ if(OPENAM_AJ2_BUILD_PLUGIN)
     )
     set_target_properties(Aj2FontData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-    # Embedded Roland Alpha Juno / MKS-50 SysEx preset banks (zero EPROM binaries)
+    # Embedded Alpha Juno / MKS-50 SysEx preset banks (zero EPROM binaries)
     juce_add_binary_data(Aj2PresetData
         HEADER_NAME "Aj2PresetData.h"
         NAMESPACE Aj2PresetData

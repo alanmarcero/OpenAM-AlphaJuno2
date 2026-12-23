@@ -86,7 +86,7 @@ void drawRuledHeading(juce::Graphics& g, float x0, float x1, float y, const juce
 } // namespace
 
 OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
-    : AudioProcessorEditor(&processor), proc_(processor) {
+    : AudioProcessorEditor(&processor), proc_(processor), unisonStrip_(processor.apvts) {
     setLookAndFeel(&look_);
     stage_.setLookAndFeel(&look_);
     setWantsKeyboardFocus(true);
@@ -119,7 +119,7 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     wireTop(patchBannerBtn_, "Open Patch & Bank Browser", [this]() { toggleBrowserOverlay(!isBrowserOverlayOpen()); });
     patchBannerBtn_.onWheel = [this](const juce::MouseWheelDetails& w) { proc_.stepPatch(w.deltaY > 0.0f ? -1 : 1); };
     wireTop(nextPatchBtn_, "Next patch", [this]() { proc_.stepPatch(1); });
-    wireTop(loadRomBtn_, "Load Roland Alpha Juno-2 16 KB EPROM (.bin/.rom/.zip)", [this]() { openRomChooser(); });
+    wireTop(loadRomBtn_, "Load Alpha Juno-2 16 KB EPROM (.bin/.rom/.zip)", [this]() { openRomChooser(); });
     wireTop(importSyxBtn_, "Import Alpha Juno / MKS-50 SysEx (.syx/.mid/.zip)", [this]() { openSysexImportChooser(); });
     wireTop(saveSyxBtn_, "Export current tone as Alpha Juno APR SysEx (.syx)", [this]() { openSysexExportChooser(); });
     wireTop(abABtn_, "Compare slot A", [this]() { proc_.selectAbSlot(0); });
@@ -127,7 +127,7 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     wireTop(abCopyBtn_, "Copy active slot to other A/B slot", [this]() { proc_.copyActiveAbSlot(); });
     wireTop(undoBtn_, "Undo (Cmd/Ctrl+Z)", [this]() { proc_.performUndo(); });
     wireTop(redoBtn_, "Redo (Cmd/Ctrl+Shift+Z)", [this]() { proc_.performRedo(); });
-    wireTop(pg300ToggleBtn_, "Show/hide integrated Roland PG-300 programmer", [this]() { setPg300Expanded(!pg300Expanded_); });
+    wireTop(pg300ToggleBtn_, "Show/hide integrated PG-300 programmer", [this]() { setPg300Expanded(!pg300Expanded_); });
     wireTop(settingsBtn_, "Open Extended Settings", [this]() { toggleSettingsOverlay(!isSettingsOverlayOpen()); });
     wireTop(panicBtn_, "MIDI Panic / All Notes Off (Esc)", [this]() { releaseAllPerformanceInputs(); proc_.allNotesOff(); });
     panicBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff4c201b));
@@ -159,9 +159,43 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     volSlider_->setScrollWheelEnabled(initExt.scrollWheelEnabled);
     wheelBay_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
     pg300_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
+    unisonStrip_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
     wheelBay_.onPitchChanged = [this](float b) { proc_.setPitchBend(b); };
     wheelBay_.onModWheelChanged = [this](float m) { proc_.setModWheel(m); };
     stage_.addAndMakeVisible(wheelBay_);
+
+    // Front-panel Analog Unison strip on the upper gunmetal bezel (between mounting holes)
+    {
+        suite::AnalogUnisonStrip::Theme ut;
+        ut.layout = suite::AnalogUnisonStrip::LayoutKind::WideStrip;
+        ut.controlKind = suite::AnalogUnisonStrip::ControlKind::HorizontalFader;
+        ut.wellTop = aj2_ui::Palette::kFilmTop;
+        ut.wellBot = aj2_ui::Palette::kFilmBot;
+        ut.wellBorder = juce::Colour(0x42d6d4ce);
+        ut.ruleCol = aj2_ui::Palette::kRuleRed;
+        ut.headerInk = aj2_ui::Palette::kSilverInk;
+        ut.labelInk = aj2_ui::Palette::kSilverInk.withAlpha(0.90f);
+        ut.valueInk = aj2_ui::Palette::kLcdElCenter;
+        ut.btnOffTop = aj2_ui::Palette::kPadGrey;
+        ut.btnOffBot = aj2_ui::Palette::kPadGrey.darker(0.18f);
+        ut.btnOnTop = aj2_ui::Palette::kPadRed;
+        ut.btnOnBot = aj2_ui::Palette::kPadRed.darker(0.20f);
+        ut.analogOnTop = aj2_ui::Palette::kPadCyan;
+        ut.analogOnBot = aj2_ui::Palette::kPadCyan.darker(0.22f);
+        ut.trackFill = aj2_ui::Palette::kRuleCyan;
+        ut.capTop = aj2_ui::Palette::kCapTop;
+        ut.capBot = aj2_ui::Palette::kCapBot;
+        ut.capAccent = aj2_ui::Palette::kCapRedDot;
+        unisonStrip_.setTheme(ut);
+        unisonStrip_.fontProvider = [this](float h, bool mono) {
+            return mono ? look_.monoMedium(h) : look_.condensedBold(h).withExtraKerningFactor(0.04f);
+        };
+        unisonStrip_.onParamContextMenu = [this](const juce::String& id, juce::Component& anchor, const juce::MouseEvent&) {
+            showParamMenu(id, anchor);
+        };
+        unisonStrip_.onUndoCheckpoint = [this](const char* lbl) { proc_.pushUndoCheckpoint(lbl); };
+        stage_.addAndMakeVisible(unisonStrip_);
+    }
 
     // 16x1 LCD & 61-key keybed
     stage_.addAndMakeVisible(lcd_);
@@ -208,6 +242,7 @@ OpenAlphaJuno2Editor::~OpenAlphaJuno2Editor() {
     }
     releaseAllPerformanceInputs();
     if (volSlider_ != nullptr) volSlider_->cancelActiveGesture();
+    unisonStrip_.cancelActiveGesture();
     pg300_.cancelAllGestures();
     settingsDialog_.reset();
     patchBrowser_.reset();
@@ -320,6 +355,7 @@ void OpenAlphaJuno2Editor::layoutStageChildren() {
     volSlider_->setBounds(26, 204, 28, 98);
     wheelBay_.setBounds(14, 330, 144, 126);
     lcd_.setBounds(lcdGlassRect_.toNearestInt());
+    unisonStrip_.setBounds(514, 39, 546, 52);
     keyboard_.setBounds(172, 244, kLogicalW - 172 - 52, 224);
     pg300_.setBounds(0, kCollapsedH, kLogicalW, kExpandedH - kCollapsedH);
 }
@@ -473,7 +509,7 @@ void OpenAlphaJuno2Editor::paintFaceplateSilkscreen(juce::Graphics& g) const {
     using namespace aj2_ui::Palette;
 
     // Upper gunmetal bezel wordmarks (drawn crisp AFTER bloom at full device resolution).
-    look_.drawRolandWordmark(g, { 242.0f, 52.0f, 152.0f, 32.0f }, kBrandInk);
+    look_.drawBrandWordmark(g, { 242.0f, 52.0f, 152.0f, 32.0f }, kBrandInk);
     look_.drawAlphaJuno2Wordmark(g, { 1114.0f, 49.0f, 218.0f, 34.0f }, kBrandInk);
 
     // Left-cheek silkscreen labels (single VOLUME slider, vector alpha + "-DIAL", OCT TRANSPOSE).
@@ -577,7 +613,7 @@ void OpenAlphaJuno2Editor::paintStage(juce::Graphics& g) {
     paintHardwareButtonsAndLeds(g);
 
     if (lastSnap_.statusToast[0] != '\0') {
-        const juce::Rectangle<float> tr(500.0f, 40.0f, 440.0f, 22.0f);
+        const juce::Rectangle<float> tr(500.0f, 220.0f, 440.0f, 21.0f);
         g.setColour(juce::Colour(0xdc12181c));
         g.fillRoundedRectangle(tr, 4.0f);
         g.setColour(aj2_ui::Palette::kRuleCyan);
@@ -680,6 +716,7 @@ void OpenAlphaJuno2Editor::syncUiFromSnapshot(const Aj2UiSnapshotPod& snap) {
     wheelBay_.setFromHost(snap.pitchBend, snap.modWheel);
     if (volSlider_ != nullptr)
         volSlider_->setNormValueFromHost(std::clamp(proc_.midiCc().valueFor("master_volume") / 1.5f, 0.0f, 1.0f));
+    unisonStrip_.syncFromProcessor();
     if (pg300Expanded_)
         pg300_.syncFromSnapshot(snap);
 
@@ -906,6 +943,7 @@ void OpenAlphaJuno2Editor::toggleSettingsOverlay(bool show) {
         volSlider_->setScrollWheelEnabled(next.scrollWheelEnabled);
         wheelBay_.setScrollWheelEnabled(next.scrollWheelEnabled);
         pg300_.setScrollWheelEnabled(next.scrollWheelEnabled);
+        unisonStrip_.setScrollWheelEnabled(next.scrollWheelEnabled);
     };
     cb.onSaveDefaults = [this]() { proc_.getExtendedSettings().saveDefaults("OpenAM-AlphaJuno2"); };
     cb.onSaveCcProfile = [this](const juce::File& f) { proc_.midiCc().saveProfile(f); };
@@ -926,7 +964,7 @@ void OpenAlphaJuno2Editor::toggleSettingsOverlay(bool show) {
 }
 
 void OpenAlphaJuno2Editor::openRomChooser() {
-    fileChooser_ = std::make_unique<juce::FileChooser>("Select Roland Alpha Juno-2 EPROM (.bin/.rom/.zip)", juce::File{}, "*.bin;*.rom;*.zip");
+    fileChooser_ = std::make_unique<juce::FileChooser>("Select Alpha Juno-2 EPROM (.bin/.rom/.zip)", juce::File{}, "*.bin;*.rom;*.zip");
     juce::Component::SafePointer<OpenAlphaJuno2Editor> safe(this);
     fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
         [safe](const juce::FileChooser& fc) {

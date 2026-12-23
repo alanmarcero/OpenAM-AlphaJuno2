@@ -17,7 +17,7 @@ bool isInvertedPg300Slider(int sysexIdx) noexcept {
 Pg300Panel::Pg300Panel(OpenAlphaJuno2Processor& proc, const Aj2Look& look)
     : proc_(proc), look_(look) {
     setOpaque(false);
-    setTitle("Roland PG-300 Programmer and Studio Telemetry Deck");
+    setTitle("PG-300 Programmer and Studio Telemetry Deck");
 
     // 36 PG-300 slide potentiometers (25 full-travel 100KB + 11 shorter stepped 50KB).
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
@@ -447,7 +447,7 @@ void Pg300Panel::paintPg300Silkscreen(juce::Graphics& g) const {
     g.drawText("CHORUS", ox + 138.0f, oy + 345.0f, 68.0f, 13.0f, juce::Justification::centred, false);
     g.drawText("ENV", ox + 206.0f, oy + 345.0f, 236.0f, 13.0f, juce::Justification::centred, false);
 
-    // Open upper-right corner: strictly left-aligned Roland PG-300 lockup + red POWER LED.
+    // Open upper-right corner: strictly left-aligned PG-300 lockup + red POWER LED.
     look_.drawPg300Wordmark(g, { ox + 324.0f, oy + 88.0f, 198.0f, 58.0f }, ink);
     g.setColour(ink);
     g.setFont(look_.condensedBold(7.8f).withExtraKerningFactor(0.06f));

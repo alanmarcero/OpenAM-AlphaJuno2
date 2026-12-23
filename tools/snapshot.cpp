@@ -93,8 +93,8 @@ bool imagesIdentical(const juce::Image& a, const juce::Image& b) {
 void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, bool writeRenders) {
     // 1) Pure file-drop classifier
     const auto plan = classifyDroppedFiles({
-        "Roland_Alpha_Juno-2_v2.5U_IC24.BIN",
-        "roland_alpha-juno-2_v2.5u_ic24.zip",
+        "Alpha_Juno-2_v2.5U_IC24.BIN",
+        "alpha-juno-2_v2.5u_ic24.zip",
         "FACTORYB.SYX",
         "dump.mid",
         "collection.zip",
@@ -155,6 +155,43 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     for (size_t i = 0; i < panelBtns.size(); ++i) {
         for (size_t j = i + 1; j < panelBtns.size(); ++j)
             check(!panelBtns[i].rect.intersects(panelBtns[j].rect), "No overlapping front-panel buttons");
+        check(!panelBtns[i].rect.intersects(ed->unisonStrip().getBounds().toFloat()),
+              "Front-panel button does not overlap Unison strip");
+    }
+    check(!ed->unisonStrip().getBounds().intersects(ed->lcdDisplay().getBounds()), "Unison strip does not overlap LCD");
+    check(!ed->unisonStrip().getBounds().intersects(ed->alphaDial().getBounds()), "Unison strip does not overlap Alpha Dial");
+    check(!ed->unisonStrip().getBounds().intersects(ed->keyboardView().getBounds()), "Unison strip does not overlap Keyboard");
+
+    // 3b) Unison defaults, Model/Body/Vintage menu, backward-compatible state recall, and stereo DSP check
+    {
+        auto& us = ed->unisonStrip();
+        us.syncFromProcessor();
+        check(!us.isUnisonEnabled() && us.unisonModel() == 1, "Unison defaults to OFF and Analog 60% (model=1)");
+        juce::PopupMenu analogMenu;
+        us.buildAnalogModeMenu(analogMenu);
+        check(analogMenu.getNumItems() >= 5, "Analog mode right-click menu exposes Model, Body, and Vintage items");
+
+        // Legacy XML recall without openam_unison_* params resets unison_on=false and model=1
+        us.applyAnalogModeMenuResult(103); // model = 2
+        if (auto* p = proc.apvts.getParameter(suite::kParamUnisonOn))
+            p->setValueNotifyingHost(1.0f);
+        juce::MemoryBlock fullState;
+        proc.getStateInformation(fullState);
+        if (auto xml = juce::AudioProcessor::getXmlFromBinary(fullState.getData(), static_cast<int>(fullState.getSize()))) {
+            if (auto* apXml = xml->getChildByName(proc.apvts.state.getType())) {
+                for (int k = apXml->getNumChildElements() - 1; k >= 0; --k) {
+                    auto* ch = apXml->getChildElement(k);
+                    if (ch->hasTagName("PARAM") && ch->getStringAttribute("id").startsWith("openam_unison_"))
+                        apXml->removeChildElement(ch, true);
+                }
+            }
+            juce::MemoryBlock legacyMb;
+            juce::AudioProcessor::copyXmlToBinary(*xml, legacyMb);
+            proc.setStateInformation(legacyMb.getData(), static_cast<int>(legacyMb.getSize()));
+            us.syncFromProcessor();
+            check(!us.isUnisonEnabled() && us.unisonModel() == 1,
+                  "Legacy state without openam_unison_* recalls unison_on=false and model=1");
+        }
     }
     const auto& pgCtrls = ed->pg300Panel().allParamControls();
     for (size_t i = 0; i < pgCtrls.size(); ++i) {
@@ -207,6 +244,55 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         c->mouseDrag(makeMouse(*c, mid.translated(0.0f, -18.0f), juce::ModifierKeys::leftButtonModifier));
         c->mouseDrag(makeMouse(*c, mid.translated(0.0f, 12.0f), juce::ModifierKeys::leftButtonModifier));
         c->mouseUp(makeMouse(*c, mid.translated(0.0f, 12.0f), juce::ModifierKeys::noModifiers));
+    }
+    // Sweep front-panel Unison strip controls for 1:1 gesture pairing and right-click guard
+    {
+        auto& us = ed->unisonStrip();
+        for (int idx = 0; idx < 3; ++idx) {
+            const auto c = us.dialBounds(idx).getCentre();
+            const float before = proc.apvts.getParameter(idx == 0 ? suite::kParamUnisonVoices
+                                : (idx == 1 ? suite::kParamUnisonDetune : suite::kParamUnisonSpread))->getValue();
+            us.mouseDown(makeMouse(us, c, juce::ModifierKeys::rightButtonModifier));
+            us.mouseUp(makeMouse(us, c, juce::ModifierKeys::noModifiers));
+            juce::PopupMenu::dismissAllActiveMenus();
+            const float after = proc.apvts.getParameter(idx == 0 ? suite::kParamUnisonVoices
+                                : (idx == 1 ? suite::kParamUnisonDetune : suite::kParamUnisonSpread))->getValue();
+            check(std::abs(after - before) < 1e-5f, "Right-click does not mutate Unison slider " + std::to_string(idx));
+            us.mouseDown(makeMouse(us, c, juce::ModifierKeys::leftButtonModifier));
+            us.mouseDrag(makeMouse(us, c.translated(16.0f, 0.0f), juce::ModifierKeys::leftButtonModifier));
+            us.mouseUp(makeMouse(us, c.translated(16.0f, 0.0f), juce::ModifierKeys::noModifiers));
+            us.mouseDoubleClick(makeMouse(us, c, juce::ModifierKeys::leftButtonModifier, 2));
+        }
+        const auto ub = us.unisonButtonBounds().getCentre();
+        us.mouseDown(makeMouse(us, ub, juce::ModifierKeys::leftButtonModifier));
+        us.mouseUp(makeMouse(us, ub, juce::ModifierKeys::noModifiers));
+        check(us.isUnisonEnabled(), "Unison toggle button enables unison");
+
+        // Render stereo audio with Unison active and verify finite wide stereo output
+        juce::AudioBuffer<float> ubuf(2, 256);
+        juce::MidiBuffer umb;
+        umb.addEvent(juce::MidiMessage::noteOn(1, 60, uint8_t(100)), 0);
+        double sideEnergy = 0.0;
+        bool allFinite = true;
+        for (int b = 0; b < 8; ++b) {
+            if (b > 0) umb.clear();
+            proc.processBlock(ubuf, umb);
+            for (int s = 0; s < 256; ++s) {
+                const float l = ubuf.getSample(0, s);
+                const float r = ubuf.getSample(1, s);
+                if (!std::isfinite(l) || !std::isfinite(r)) allFinite = false;
+                sideEnergy += static_cast<double>(std::abs(l - r));
+            }
+        }
+        umb.clear();
+        umb.addEvent(juce::MidiMessage::noteOff(1, 60, uint8_t(0)), 0);
+        proc.processBlock(ubuf, umb);
+        check(allFinite && sideEnergy > 0.05, "Analog Unison produces finite wide stereo output");
+
+        // Toggle unison back to default OFF
+        us.mouseDown(makeMouse(us, ub, juce::ModifierKeys::leftButtonModifier));
+        us.mouseUp(makeMouse(us, ub, juce::ModifierKeys::noModifiers));
+        check(!us.isUnisonEnabled(), "Unison toggle button returns unison to OFF");
     }
     rec.detach(proc);
     for (const auto& [id, cnt] : rec.begins)

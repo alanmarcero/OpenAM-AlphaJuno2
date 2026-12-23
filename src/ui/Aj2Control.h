@@ -9,7 +9,7 @@
 
 namespace aj2_ui {
 
-// Unified hardware slide-potentiometer widget (Roland 22485103 red-dot cap) used for both
+// Unified hardware slide-potentiometer widget (22485103 red-dot cap) used for both
 // the Alpha Juno-2 left-cheek VOLUME slider and all 36 PG-300 tone sliders (25 full-travel
 // 100KB + 11 shorter stepped 50KB). Guarantees 1:1 beginChangeGesture/endChangeGesture
 // pairing, Shift-fine drag without jump, boundary-safe scroll wheel, and non-mutating

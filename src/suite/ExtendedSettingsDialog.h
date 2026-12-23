@@ -386,7 +386,7 @@ private:
         ctlLbl->setBounds(12, y, 148, 22);
         auto *ctlBox = page->make<juce::ComboBox>();
         ctlBox->addItem("JX-8P Pitch & Mod Wheels", 1);
-        ctlBox->addItem("Classic Roland Bender / LFO", 2);
+        ctlBox->addItem("Classic Bender / LFO", 2);
         ctlBox->setSelectedId(settings_.useClassicBender ? 2 : 1, juce::dontSendNotification);
         ctlBox->setBounds(164, y, 180, 22);
         ctlBox->onChange = [this, ctlBox]() {
@@ -448,9 +448,9 @@ private:
             "- Double-click any slider, rotary knob, or wheel to reset to its default position.\n"
             "- Hold Shift while dragging for fine high-precision adjustment.\n"
             "- Right-click or Alt-click any parameter control for the unified 3-item menu: Lock Param, CC Assignment, and Value.\n"
-            "- Click PG-800 in the top bar to expand or collapse the authentic 46-control Roland PG-800 programmer deck.\n"
-            "- Click any entry in the right-hand 59-entry EDIT MAP to jump directly to that parameter.\n"
-            "- Switch between the JX-8P Pitch/Mod wheels and the classic Roland Bender / LFO lever in Interface & ROM.\n"
+            "- Click PG-300 / PG-800 in the top bar to expand or collapse the authentic programmer deck.\n"
+            "- Click any entry in the right-hand EDIT MAP to jump directly to that parameter.\n"
+            "- Switch between the Pitch/Mod wheels and the classic Bender / LFO lever in Interface & ROM.\n"
             "- Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z undo and redo parameter edits.\n"
             "- Drag and drop .syx, .mid, .zip, or your own v2.1 EPROM files (jx8p21a.rom + jx8-21b.rom) directly onto the window.\n"
             "- Esc or PANIC immediately silences all sounding notes.\n"

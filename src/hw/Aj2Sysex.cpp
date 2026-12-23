@@ -101,7 +101,7 @@ void parseDatFrame(const uint8_t* msg, size_t len, ParsedSysex& out) {
         return;
     }
     const uint8_t checksum = msg[len - 2u];
-    if (!verifyRolandChecksum(msg + 5u, payloadLen, checksum)) {
+    if (!verifySysexChecksum(msg + 5u, payloadLen, checksum)) {
         ++out.invalidFrames;
         return;
     }
@@ -290,14 +290,14 @@ Tone unpackTone31(const PackedTone31& rec) noexcept {
     return t;
 }
 
-uint8_t computeRolandChecksum(const uint8_t* data, size_t len) noexcept {
+uint8_t computeSysexChecksum(const uint8_t* data, size_t len) noexcept {
     uint32_t sum = 0;
     for (size_t i = 0; i < len; ++i)
         sum += data[i];
     return static_cast<uint8_t>((128u - (sum & 0x7Fu)) & 0x7Fu);
 }
 
-bool verifyRolandChecksum(const uint8_t* data, size_t len, uint8_t checksum) noexcept {
+bool verifySysexChecksum(const uint8_t* data, size_t len, uint8_t checksum) noexcept {
     uint32_t sum = checksum;
     for (size_t i = 0; i < len; ++i)
         sum += data[i];
@@ -313,7 +313,7 @@ bool isMidiLegalSysex(const uint8_t* data, size_t len) noexcept {
 std::vector<uint8_t> encodeApr(const Tone& tone, uint8_t channel, bool includeExtPerf) {
     std::vector<uint8_t> out;
     out.reserve(includeExtPerf ? 56u : 54u);
-    out.insert(out.end(), {0xF0, kRolandId, kOpApr, static_cast<uint8_t>(channel & 0x0F),
+    out.insert(out.end(), {0xF0, kSysexMfrId, kOpApr, static_cast<uint8_t>(channel & 0x0F),
                            kModelAlphaJuno, kFormatTone, kGroupTone});
     for (int i = 0; i < kToneParamCount; ++i)
         out.push_back(quantizeSysexValue(i, tone.params[static_cast<size_t>(i)]));
@@ -329,7 +329,7 @@ std::vector<uint8_t> encodeApr(const Tone& tone, uint8_t channel, bool includeEx
 
 std::vector<uint8_t> encodeIpr(uint8_t param, uint8_t sysexVal, uint8_t channel) {
     const uint8_t val = (param < kToneParamCount) ? quantizeSysexValue(param, sysexVal) : static_cast<uint8_t>(sysexVal & 0x7F);
-    return {0xF0, kRolandId, kOpIpr, static_cast<uint8_t>(channel & 0x0F),
+    return {0xF0, kSysexMfrId, kOpIpr, static_cast<uint8_t>(channel & 0x0F),
             kModelAlphaJuno, kFormatTone, kGroupTone, static_cast<uint8_t>(param & 0x7F), val, 0xF7};
 }
 
@@ -339,7 +339,7 @@ std::vector<uint8_t> encodeBldPacket(const std::vector<Tone>& tones, size_t offs
         return out;
     const size_t n = std::min(count, tones.size() - offset);
     out.reserve(10u + n * 64u);
-    out.insert(out.end(), {0xF0, kRolandId, kOpBld, static_cast<uint8_t>(channel & 0x0F),
+    out.insert(out.end(), {0xF0, kSysexMfrId, kOpBld, static_cast<uint8_t>(channel & 0x0F),
                            kModelAlphaJuno, kFormatTone, kGroupTone, 0x00, static_cast<uint8_t>(offset & 0x3F)});
     for (size_t i = 0; i < n; ++i)
         appendNibbledRecord(packTone31(tones[offset + i]), out);
@@ -359,20 +359,20 @@ std::vector<uint8_t> encodeBldBank(const std::vector<Tone>& tones, uint8_t chann
 std::vector<uint8_t> encodeDatPacket(const std::vector<Tone>& tones, size_t offset, uint8_t channel) {
     std::vector<uint8_t> out;
     out.reserve(263u);
-    out.insert(out.end(), {0xF0, kRolandId, kOpDat, static_cast<uint8_t>(channel & 0x0F), kModelAlphaJuno});
+    out.insert(out.end(), {0xF0, kSysexMfrId, kOpDat, static_cast<uint8_t>(channel & 0x0F), kModelAlphaJuno});
     const Tone blank;
     for (size_t i = 0; i < 4u; ++i) {
         const Tone& t = (offset + i < tones.size()) ? tones[offset + i] : blank;
         appendNibbledRecord(packTone31(t), out);
     }
-    const uint8_t csum = computeRolandChecksum(out.data() + 5u, 256u);
+    const uint8_t csum = computeSysexChecksum(out.data() + 5u, 256u);
     out.push_back(csum);
     out.push_back(0xF7);
     return out;
 }
 
 std::vector<uint8_t> encodeHandshake(uint8_t opcode, uint8_t channel) {
-    return {0xF0, kRolandId, static_cast<uint8_t>(opcode & 0x7F),
+    return {0xF0, kSysexMfrId, static_cast<uint8_t>(opcode & 0x7F),
             static_cast<uint8_t>(channel & 0x0F), kModelAlphaJuno, 0xF7};
 }
 
@@ -396,7 +396,7 @@ ParsedSysex parseSysexStream(const uint8_t* data, size_t len) {
         const uint8_t* msg = data + pos;
         const size_t msgLen = end - pos + 1u;
         pos = end + 1u;
-        if (msgLen < 6u || msg[1] != kRolandId || msg[4] != kModelAlphaJuno)
+        if (msgLen < 6u || msg[1] != kSysexMfrId || msg[4] != kModelAlphaJuno)
             continue;
         if (!allDataBytesLegal(msg + 1u, msgLen - 2u)) {
             ++out.invalidFrames;

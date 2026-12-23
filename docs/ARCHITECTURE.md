@@ -1,6 +1,6 @@
 # OpenAM-AlphaJuno2 Architecture
 
-`OpenAM-AlphaJuno2` is a clean-room, cycle-timed C++20 emulator of the **1985 Roland Alpha Juno-2 (JU-2)** hybrid polyphonic synthesizer paired with a collapsible **Roland PG-300** hardware programmer. All hardware and firmware facts were derived directly from the Roland JU-2 Service Notes (Jan. 1986), the Roland PG-300 Service Notes (Feb. 1986), and clean-room disassembly of the 16 KB `v2.5U` EPROM (`IC24`, `CRC32=13B9E68E`).
+`OpenAM-AlphaJuno2` is a clean-room, cycle-timed C++20 emulator of the **1985 Alpha Juno-2 (JU-2)** hybrid polyphonic synthesizer paired with a collapsible **PG-300** hardware programmer. All hardware and firmware facts were derived directly from the JU-2 Service Notes (Jan. 1986), the PG-300 Service Notes (Feb. 1986), and clean-room disassembly of the 16 KB `v2.5U` EPROM (`IC24`, `CRC32=13B9E68E`).
 
 ## Layering
 

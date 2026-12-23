@@ -8,7 +8,7 @@
 
 namespace aj2 {
 
-// Hardware-level emulation of the Roland Alpha Juno-2 (JU-2) 6-voice hybrid analog path:
+// Hardware-level emulation of the Alpha Juno-2 (JU-2) 6-voice hybrid analog path:
 //   - MB87123 (IC5) 6-voice DCO (Pulse 0..3, Saw 0..5, Sub 0..5, Noise 0..3, 4 octave ranges)
 //   - 12-bit DAC + 2x NJU7302 16-channel S&H (mux = DPL>>4, val12 = ((DPL&0xF)<<8) | A)
 //   - 6x IR3R05 24 dB/oct 4-pole ZDF OTA VCF + VCA

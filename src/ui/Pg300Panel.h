@@ -12,7 +12,7 @@
 
 namespace aj2_ui {
 
-// Collapsible deck housing the picture-perfect 1986 Roland PG-300 programmer at its exact
+// Collapsible deck housing the picture-perfect 1986 PG-300 programmer at its exact
 // 267:238 aspect ratio (36 slide potentiometers + MANUAL pushbutton + POWER LED; NO WRITE
 // button) alongside a separate dark Studio Side Bay (live hover readout, 7-stage ENV graph,
 // oscilloscope, 6-voice silicon telemetry, and rear-panel M-64C / Protect / Audition tools).

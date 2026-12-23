@@ -152,7 +152,7 @@ void PerformanceWheelBay::paintWheel(juce::Graphics& g, juce::Rectangle<float> r
 }
 
 void PerformanceWheelBay::paintClassicBender(juce::Graphics& g, juce::Rectangle<float> slot) const {
-    // Authentic 1985 Roland Alpha Juno-2 horizontal-slot PB-14 2-axis lever (matches overlay_aj2_left.png).
+    // Authentic 1985 Alpha Juno-2 horizontal-slot PB-14 2-axis lever (matches overlay_aj2_left.png).
     g.setColour(Palette::kSilverInk.withAlpha(0.92f));
     g.setFont(look_.condensedBold(9.5f).withExtraKerningFactor(0.06f));
     g.drawText("MODULATION", slot.getX(), slot.getY() - 23.0f, slot.getWidth(), 12.0f, juce::Justification::centred, false);

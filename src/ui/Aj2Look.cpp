@@ -404,42 +404,10 @@ juce::Image Aj2Look::bakePg300Shell(int logicalW, int logicalH, double scaleFact
     return img;
 }
 
-void Aj2Look::drawRolandWordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const {
+void Aj2Look::drawBrandWordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const {
     g.setColour(col);
-#ifdef OPENAM_AJ2_TRADEMARK_FREE
-    g.setFont(displayBold(area.getHeight() * 0.78f).withExtraKerningFactor(0.04f));
-    g.drawText("OpenAM-AlphaJuno2", area.expanded(70.0f, 0.0f), juce::Justification::centredLeft, false);
-#endif
-#ifndef OPENAM_AJ2_TRADEMARK_FREE
-    // Iconic Roland double-R ribbon emblem (matches overlay_aj2_left.png).
-    const float h = area.getHeight() * 0.70f;
-    const float y = area.getCentreY() - h * 0.5f + 1.0f;
-    const float emW = h * 1.46f;
-    const float ex = area.getX();
-    const float sw = std::max(1.25f, h * 0.105f);
-    juce::Path outerR;
-    outerR.startNewSubPath(ex, y + h);
-    outerR.lineTo(ex, y);
-    outerR.lineTo(ex + emW * 0.78f, y);
-    outerR.quadraticTo(ex + emW, y, ex + emW, y + h * 0.27f);
-    outerR.quadraticTo(ex + emW, y + h * 0.54f, ex + emW * 0.78f, y + h * 0.54f);
-    outerR.lineTo(ex + emW * 0.20f, y + h * 0.54f);
-    outerR.lineTo(ex + emW * 0.20f, y + h);
-    outerR.lineTo(ex + emW * 0.94f, y + h);
-    outerR.startNewSubPath(ex + emW * 0.20f, y + h * 0.76f);
-    outerR.lineTo(ex + emW * 0.94f, y + h * 0.76f);
-    outerR.startNewSubPath(ex, y + h);
-    outerR.lineTo(ex + emW * 0.20f, y + h);
-    g.strokePath(outerR, juce::PathStrokeType(sw, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
-    juce::Path innerR;
-    innerR.addRoundedRectangle(ex + emW * 0.17f, y + h * 0.18f, emW * 0.65f, h * 0.19f, h * 0.08f);
-    g.strokePath(innerR, juce::PathStrokeType(sw * 0.85f));
-
-    const float textX = ex + emW + 4.5f;
-    g.setFont(displayBold(area.getHeight() * 0.96f).withHorizontalScale(1.18f).withExtraKerningFactor(0.01f));
-    g.drawText("Roland", juce::Rectangle<float>(textX, area.getY() - 1.0f, area.getRight() - textX + 40.0f, area.getHeight()),
-               juce::Justification::centredLeft, false);
-#endif
+    g.setFont(displayBold(area.getHeight() * 0.90f).withHorizontalScale(1.22f).withExtraKerningFactor(0.06f));
+    g.drawText("OPENAM", area.expanded(40.0f, 0.0f), juce::Justification::centredLeft, false);
 }
 
 void Aj2Look::drawAlphaJuno2Wordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const {
@@ -484,28 +452,17 @@ void Aj2Look::drawAlphaJuno2Wordmark(juce::Graphics& g, juce::Rectangle<float> a
     const float jx = ax + aw + 5.0f;
     g.setColour(col);
     g.setFont(displayBold(h * 0.96f).withHorizontalScale(1.42f).withExtraKerningFactor(0.03f));
-#ifdef OPENAM_AJ2_TRADEMARK_FREE
-    g.drawText("AJ-2", juce::Rectangle<float>(jx, y - 1.5f, area.getRight() - jx + 36.0f, h),
-               juce::Justification::centredLeft, false);
-#endif
-#ifndef OPENAM_AJ2_TRADEMARK_FREE
     g.drawText("JUNO-2", juce::Rectangle<float>(jx, y - 1.5f, area.getRight() - jx + 36.0f, h),
                juce::Justification::centredLeft, false);
-#endif
 }
 
 void Aj2Look::drawPg300Wordmark(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour col) const {
-    // Strictly left-aligned Roland / PG-300 / SYNTHESIZER PROGRAMMER lockup (matches pg300_rvb.jpg).
+    // Strictly left-aligned OPENAM / PG-300 / SYNTHESIZER PROGRAMMER lockup.
     const float lx = area.getX();
     const auto topRow = juce::Rectangle<float>(lx, area.getY(), area.getWidth(), area.getHeight() * 0.34f);
-#ifdef OPENAM_AJ2_TRADEMARK_FREE
     g.setColour(col);
-    g.setFont(displayBold(topRow.getHeight() * 0.88f).withExtraKerningFactor(0.05f));
-    g.drawText("OpenAM", topRow, juce::Justification::centredLeft, false);
-#endif
-#ifndef OPENAM_AJ2_TRADEMARK_FREE
-    drawRolandWordmark(g, topRow, col);
-#endif
+    g.setFont(displayBold(topRow.getHeight() * 0.88f).withHorizontalScale(1.18f).withExtraKerningFactor(0.06f));
+    g.drawText("OPENAM", topRow, juce::Justification::centredLeft, false);
     g.setColour(col);
     const auto midRow = juce::Rectangle<float>(lx - 1.0f, area.getY() + area.getHeight() * 0.29f, area.getWidth() + 30.0f, area.getHeight() * 0.47f);
     g.setFont(displayBold(midRow.getHeight() * 1.12f).withHorizontalScale(1.48f).withExtraKerningFactor(0.02f));
@@ -807,7 +764,7 @@ void Aj2Look::drawRedDotSliderCap(juce::Graphics& g, juce::Rectangle<float> cap,
     g.setColour(juce::Colour(0xff141518));
     g.fillRoundedRectangle(cap, 1.4f);
 
-    // Molded top face with slight concave grip sheen (Roland 22485103 cap).
+    // Molded top face with slight concave grip sheen (22485103 cap).
     const auto face = cap.reduced(1.1f, 1.1f);
     juce::ColourGradient fg(Palette::kCapTop.brighter(highlighted ? 0.10f : 0.0f), face.getX(), face.getY(),
                             Palette::kCapBot, face.getX(), face.getBottom(), false);
@@ -821,7 +778,7 @@ void Aj2Look::drawRedDotSliderCap(juce::Graphics& g, juce::Rectangle<float> cap,
     g.fillRect(face.getX() + 0.5f, face.getY() + 0.5f, face.getWidth() - 1.0f, 1.0f);
     g.fillRect(face.getX() + 0.5f, face.getY() + 0.5f, 0.9f, face.getHeight() - 1.0f);
 
-    // Iconic tiny vermilion-red dot on the Roland 22485103 cap.
+    // Iconic tiny vermilion-red dot on the 22485103 cap.
     const float dotR = std::clamp(cap.getWidth() * 0.105f, 1.0f, 1.6f);
     const float dx = dotLeft ? (face.getX() + 2.6f) : face.getCentreX();
     const float dy = dotLeft ? face.getCentreY() : (face.getBottom() - 3.0f);

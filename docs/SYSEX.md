@@ -1,6 +1,6 @@
 # OpenAM-AlphaJuno2 SysEx & Data Format Specification
 
-All frames use Roland Manufacturer ID `0x41` and Alpha Juno / MKS-50 Model ID `0x23`. Tone messages use Format `0x20` and Group `0x01`. Identical Roland MKS-50 tone `.syx` files (`0x23 20 01`) are accepted directly, and `.mid` (SMF) and `.zip` (16 MB cap) containers are supported on import.
+All frames use Manufacturer ID `0x41` and Alpha Juno / MKS-50 Model ID `0x23`. Tone messages use Format `0x20` and Group `0x01`. Identical MKS-50 tone `.syx` files (`0x23 20 01`) are accepted directly, and `.mid` (SMF) and `.zip` (16 MB cap) containers are supported on import.
 
 ## Message Types
 
@@ -20,7 +20,7 @@ All frames use Roland Manufacturer ID `0x41` and Alpha Juno / MKS-50 Model ID `0
    ```
    - Each 32-byte tone block consists of the 31-byte packed RAM/ROM record plus 1 dummy `0x00` byte, encoded as 64 4-bit nibbles (low nibble first). All pre-bundled banks under `presets/` are stored in canonical MIDI-legal `BLD` format.
 4. **Handshake Bulk Transfer (`0x40..0x4F`):**
-   - `WSF` (`0x40`), `RQF` (`0x41`), `DAT` (`0x42`, 256 nibble bytes + 7-bit Roland checksum where `(sum(data) + checksum) & 0x7F == 0`), `ACK` (`0x43`), `EOF` (`0x45`), `ERR` (`0x4E`), `RJC` (`0x4F`).
+   - `WSF` (`0x40`), `RQF` (`0x41`), `DAT` (`0x42`, 256 nibble bytes + 7-bit SysEx checksum where `(sum(data) + checksum) & 0x7F == 0`), `ACK` (`0x43`), `EOF` (`0x45`), `ERR` (`0x4E`), `RJC` (`0x4F`).
    - *(Note: neither the Alpha Juno-2 nor the MKS-50 uses opcode `0x34`.)*
 
 ## Value Quantization

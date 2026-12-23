@@ -11,7 +11,7 @@ Thumbs.db
 *.pkg
 *.dmg
 *.wav
-# Never commit proprietary Roland EPROMs or cartridge images
+# Never commit proprietary EPROMs or cartridge images
 *.bin
 *.BIN
 *.rom

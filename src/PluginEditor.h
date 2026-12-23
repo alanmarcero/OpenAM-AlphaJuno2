@@ -2,6 +2,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "suite/AnalogUnisonStrip.h"
 #include "suite/ExtendedSettingsDialog.h"
 #include "suite/PatchBrowserComponent.h"
 #include "ui/Aj2AlphaDial.h"
@@ -82,6 +83,7 @@ public:
     aj2_ui::PerformanceWheelBay& wheelBay() noexcept { return wheelBay_; }
     aj2_ui::KeyboardView& keyboardView() noexcept { return keyboard_; }
     aj2_ui::Pg300Panel& pg300Panel() noexcept { return pg300_; }
+    suite::AnalogUnisonStrip& unisonStrip() noexcept { return unisonStrip_; }
     aj2_ui::Aj2Control* volumeSlider() noexcept { return volSlider_; }
     const std::vector<HardwareButtonDef>& panelButtons() const noexcept { return buttons_; }
     int openMenuCount() const noexcept { return openMenuCount_; }
@@ -171,6 +173,7 @@ private:
     aj2_ui::PerformanceWheelBay wheelBay_{ look_ };
     aj2_ui::KeyboardView keyboard_{ look_ };
     aj2_ui::Pg300Panel pg300_{ proc_, look_ };
+    suite::AnalogUnisonStrip unisonStrip_;
     std::unique_ptr<aj2_ui::Aj2Control> ownedVolSlider_;
     aj2_ui::Aj2Control* volSlider_ = nullptr;
 
