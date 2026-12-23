@@ -349,9 +349,8 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
 
     for (int i = 0; i < kVoices; ++i) {
         auto& v = voices_[static_cast<size_t>(i)];
-        if (v.stage == EnvStage::Idle && v.gateLevel <= 1e-4f) {
+        if (v.stage == EnvStage::Idle && v.gateLevel <= 1.5e-5f) {
             analog_.writeDac(dacDpl(8 + i, 0), 0);
-            analog_.setDirectVoiceFreqHz(i, 0.0);
             continue;
         }
 
@@ -378,16 +377,17 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
         if (v.stage == EnvStage::Release) {
             const double tau = envTimeSec(t4v, 0.008, kybdMul) * 0.35;
             v.envLevel *= static_cast<float>(std::exp(-dtSec / tau));
-            if (v.envLevel < 1e-4f) {
+            if (v.envLevel < 1.5e-5f) {
                 v.envLevel = 0.0f;
                 v.stage = EnvStage::Idle;
             }
         }
 
         const float gateTarget = v.gate ? 1.0f : 0.0f;
-        const float gateAlpha = static_cast<float>(1.0 - std::exp(-dtSec / (v.gate ? 0.0025 : 0.006)));
+        const double gateTau = v.gate ? 0.0025 : 0.012;
+        const float gateAlpha = static_cast<float>(1.0 - std::exp(-dtSec / gateTau));
         v.gateLevel += (gateTarget - v.gateLevel) * gateAlpha;
-        if (!v.gate && v.gateLevel < 1e-4f) v.gateLevel = 0.0f;
+        if (!v.gate && v.gateLevel < 1.5e-5f) v.gateLevel = 0.0f;
 
         v.currentNote += (static_cast<double>(v.note) - v.currentNote) * portaAlpha;
 
@@ -458,7 +458,7 @@ PanelLeds Aj2StandaloneEngine::leds() const noexcept {
 int Aj2StandaloneEngine::activeVoiceCount() const noexcept {
     int n = 0;
     for (const auto& v : voices_) {
-        if (v.stage != EnvStage::Idle || v.gateLevel > 1e-4f)
+        if (v.stage != EnvStage::Idle || v.gateLevel > 1.5e-5f)
             ++n;
     }
     return n;

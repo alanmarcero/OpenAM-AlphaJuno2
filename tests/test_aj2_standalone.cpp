@@ -263,6 +263,63 @@ int main() {
         }
     }
 
+    // Smooth 10 ms RMS release tail in both ENV (mode 0) and GATE (mode 1) VCA modes
+    {
+        int mode = 0;
+        while (mode < 2) {
+            aj2::Aj2StandaloneEngine eng;
+            eng.setSampleRate(48000.0);
+            eng.setParamSysex(aj2::kDcoPulse, 1);
+            eng.setParamSysex(aj2::kDcoSaw, 1);
+            eng.setParamSysex(aj2::kVcfFreq, 110);
+            eng.setParamSysex(aj2::kChorusOn, 0);
+            eng.setParamSysex(aj2::kEnvT1, 0);
+            eng.setParamSysex(aj2::kEnvL1, 127);
+            eng.setParamSysex(aj2::kEnvT2, 0);
+            eng.setParamSysex(aj2::kEnvL2, 127);
+            eng.setParamSysex(aj2::kEnvT3, 0);
+            eng.setParamSysex(aj2::kEnvL3, 127);
+            eng.setParamSysex(aj2::kEnvT4, 42);
+            eng.setParamSysex(aj2::kVcaEnvMode, static_cast<uint8_t>(mode));
+            eng.noteOn(60, 110);
+            int s = 0;
+            while (s < 7200) {
+                float l = 0.0f, r = 0.0f;
+                eng.renderSample(l, r);
+                ++s;
+            }
+            eng.noteOff(60);
+            double firstRms = 0.0, lastRms = 0.0, prevRms = -1.0, maxDropDb = 0.0;
+            int quietWins = 0;
+            bool cliff = false;
+            int w = 0;
+            while (w < 100) {
+                double sq = 0.0;
+                int k = 0;
+                while (k < 480) {
+                    float l = 0.0f, r = 0.0f;
+                    eng.renderSample(l, r);
+                    sq += 0.5 * (double(l) * l + double(r) * r);
+                    ++k;
+                }
+                const double wrms = std::sqrt(sq / 480.0);
+                if (w == 0) firstRms = wrms;
+                lastRms = wrms;
+                if (wrms > 1.5e-6 && wrms < 5.0e-4) ++quietWins;
+                if (prevRms > 0.0126 && wrms < 1.5e-5) cliff = true;
+                if (prevRms > 0.0 && wrms > 1.5e-5)
+                    maxDropDb = std::max(maxDropDb, 20.0 * std::log10(prevRms / wrms));
+                prevRms = wrms;
+                ++w;
+            }
+            std::printf("[INFO] Standalone release mode=%d: first=%.4f last=%.7f maxDrop=%.2f dB quietWins=%d\n",
+                        mode, firstRms, lastRms, maxDropDb, quietWins);
+            check(firstRms > 0.03 && !cliff && maxDropDb < 12.0 && quietWins >= 2 && lastRms < 1.0e-6,
+                  "AlphaJuno2 standalone release fades smoothly through <-66 dB tail to silence");
+            ++mode;
+        }
+    }
+
     std::printf("[PASS] test_aj2_standalone\n");
     return gFailures > 0 ? 1 : 0;
 }

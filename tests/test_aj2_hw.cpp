@@ -260,6 +260,71 @@ int main(int argc, char** argv) {
         check(vol0 == 0xBE8 && vol1 > 0xBE8, "ROM channel pressure raises DAC ch 14 above 0xBE8");
         // The envelope still moves between windows, so the ratio is below the 1.34 CV step.
         check(rms1 > rms0 * 1.2, "ROM VCA aftertouch increases output RMS");
+        board.runMs(120.0);
+    }
+
+    // Smooth 10 ms RMS release tail on live 8051 ROM in both ENV (mode 0) and GATE (mode 1) VCA modes
+    {
+        int mode = 0;
+        while (mode < 2) {
+            const auto iprMode = aj2::encodeIpr(aj2::kVcaEnvMode, static_cast<uint8_t>(mode), 0);
+            const auto iprT1 = aj2::encodeIpr(aj2::kEnvT1, 0, 0);
+            const auto iprL1 = aj2::encodeIpr(aj2::kEnvL1, 127, 0);
+            const auto iprL2 = aj2::encodeIpr(aj2::kEnvL2, 127, 0);
+            const auto iprL3 = aj2::encodeIpr(aj2::kEnvL3, 127, 0);
+            const auto iprT4 = aj2::encodeIpr(aj2::kEnvT4, 42, 0);
+            const auto iprPwm = aj2::encodeIpr(aj2::kDcoPwmRate, 0, 0);
+            const auto iprChorus = aj2::encodeIpr(aj2::kChorusOn, 0, 0);
+            board.sendMidiMessage(iprMode.data(), iprMode.size());
+            board.sendMidiMessage(iprT1.data(), iprT1.size());
+            board.sendMidiMessage(iprL1.data(), iprL1.size());
+            board.sendMidiMessage(iprL2.data(), iprL2.size());
+            board.sendMidiMessage(iprL3.data(), iprL3.size());
+            board.sendMidiMessage(iprT4.data(), iprT4.size());
+            board.sendMidiMessage(iprPwm.data(), iprPwm.size());
+            board.sendMidiMessage(iprChorus.data(), iprChorus.size());
+            board.runMs(40.0);
+
+            const uint8_t relOn[3] = { 0x90, 60, 110 };
+            const uint8_t relOff[3] = { 0x80, 60, 0 };
+            board.sendMidiMessage(relOn, 3);
+            int s = 0;
+            while (s < 7200) {
+                float l = 0.0f, r = 0.0f;
+                board.renderSample(l, r);
+                ++s;
+            }
+            board.sendMidiMessage(relOff, 3);
+
+            double firstRms = 0.0, lastRms = 0.0, prevRms = -1.0, maxDropDb = 0.0;
+            int quietWins = 0;
+            bool cliff = false;
+            int w = 0;
+            while (w < 100) {
+                double sq = 0.0;
+                int k = 0;
+                while (k < 480) {
+                    float l = 0.0f, r = 0.0f;
+                    board.renderSample(l, r);
+                    sq += 0.5 * (double(l) * l + double(r) * r);
+                    ++k;
+                }
+                const double wrms = std::sqrt(sq / 480.0);
+                if (w == 0) firstRms = wrms;
+                lastRms = wrms;
+                if (wrms > 1.5e-6 && wrms < 5.0e-4) ++quietWins;
+                if (prevRms > 0.0126 && wrms < 1.5e-5) cliff = true;
+                if (prevRms > 0.0 && wrms > 1.5e-5)
+                    maxDropDb = std::max(maxDropDb, 20.0 * std::log10(prevRms / wrms));
+                prevRms = wrms;
+                ++w;
+            }
+            std::printf("[INFO] ROM release mode=%d: first=%.4f last=%.7f maxDrop=%.2f dB quietWins=%d\n",
+                        mode, firstRms, lastRms, maxDropDb, quietWins);
+            check(firstRms > 0.02 && !cliff && maxDropDb < 14.0 && quietWins >= 2 && lastRms < 1.0e-6,
+                  "AlphaJuno2 8051 ROM release fades smoothly through <-66 dB tail to silence");
+            ++mode;
+        }
     }
 
     // State save/restore round-trip (incl. M-64C)

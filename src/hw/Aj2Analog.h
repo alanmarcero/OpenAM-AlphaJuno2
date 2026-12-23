@@ -115,6 +115,7 @@ private:
     float masterSm_ = 0.8f;
     float shAlpha_ = 0.02f;
     float vcaAlpha_ = 0.03f;
+    float vcaRelAlpha_ = 0.0017f;
     float hpfAlpha2_ = 0.97f;
     float hpfAlpha3_ = 0.91f;
     float hpfPrevIn_ = 0.0f;

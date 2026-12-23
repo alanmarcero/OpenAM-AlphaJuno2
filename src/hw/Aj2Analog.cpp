@@ -220,6 +220,7 @@ void Aj2Analog::setSampleRate(double sr) noexcept {
 void Aj2Analog::updateCoefficients() noexcept {
     shAlpha_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.0022 * sampleRate_)));
     vcaAlpha_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.0018 * sampleRate_)));
+    vcaRelAlpha_ = static_cast<float>(1.0 - std::exp(-1.0 / (0.015 * sampleRate_)));
     // JU-2 schematic HPF Steps 2/3: C5=0.015uF / C6=0.0047uF into R20=47k || R16/R17=1M.
     hpfAlpha2_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 236.36 / sampleRate_));
     hpfAlpha3_ = static_cast<float>(std::exp(-2.0 * dsp_detail::kPi * 754.35 / sampleRate_));
@@ -406,10 +407,11 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
         auto& v = voices_[static_cast<size_t>(i)];
         const float vcfTarget = static_cast<float>(sh_[static_cast<size_t>(i)]) * kInv4095;
         const float vcaTarget = static_cast<float>(sh_[static_cast<size_t>(8 + i)]) * kInv4095;
+        const float vcaStepAlpha = (vcaTarget >= v.vcaSm) ? vcaAlpha_ : vcaRelAlpha_;
         v.vcfSm += (vcfTarget - v.vcfSm) * shAlpha_;
-        v.vcaSm += (vcaTarget - v.vcaSm) * vcaAlpha_;
+        v.vcaSm += (vcaTarget - v.vcaSm) * vcaStepAlpha;
         // The DCO keeps driving the VCF while the VCA is closed, so the ladder keeps running.
-        if (v.vcaSm < 1e-6f && vcaTarget == 0.0f)
+        if (v.vcaSm < 1e-7f && vcaTarget == 0.0f)
             v.vcaSm = 0.0f;
 
         const float dco = renderDcoVoice(v, voiceFreqHz(i), pwNorm);
