@@ -69,7 +69,7 @@ jobs:
 
   macos:
     name: macOS Universal (arm64 + x86_64 VST3 / AU / CLAP / Standalone + PKG)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Read Version

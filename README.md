@@ -6,6 +6,8 @@ An unofficial, clean-room, hardware-level C++20 / JUCE 8 emulator of the **1985 
 
 ![OpenAM-AlphaJuno2 Front Panel](docs/screenshots/preview.png)
 
+[Install plugins with OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager-releases/releases/latest) | [All plugins at alanmarcero.com/plugins](https://alanmarcero.com/plugins)
+
 ## Integrated Roland PG-300 Programmer
 
 ![Integrated PG-300 Programmer and Studio Side Bay](docs/screenshots/pg300-programmer.png)
@@ -21,7 +23,7 @@ An unofficial, clean-room, hardware-level C++20 / JUCE 8 emulator of the **1985 
 - **Full `HD44780` (`LM16155B`) 16×1 LCD:** Split-DDRAM `16×1` for stock ROMs, contiguous `16×1` auto-selected for `v2.5 OLED mod`, real `0x18`/`0x1C` display shift, CGRAM custom glyphs, and pale cyan-aqua EL backlight with additive dual-Kawase bloom.
 - **Factory-Fresh UI & Exact `267:238` PG-300:** Collapsible PG-300 deck preserving true physical proportions alongside a separate Studio Side Bay (live hover readout, 7-stage `ENV` graph, triggered oscilloscope, 6-voice telemetry, and rear-panel `M-64C` / `MEMORY PROTECT` switches). All 36 PG-300 tone controls use authentic slide potentiometers (25 full-travel 100KB + 11 shorter stepped 50KB with `22485103` red-dot caps) plus `MANUAL` (no `WRITE` button).
 - **Performance Controls:** 61-key (`C2–C7`) velocity + aftertouch keybed, 25-key 1:1 QWERTY support (`Z..M` / `Q..I`), twin vertical ribbed `PITCH` & `MOD` wheels by default, plus a **Classic Bender** toggle (`useClassicBender`) in Extended Settings for the authentic 1985 Roland `PB-14` 2-axis lever.
-- **SysEx & 1,220 Pre-Bundled Tones:** Full `APR` (`0x35`), `IPR` (`0x36`), `BLD` (`0x37`), and handshake `WSF/RQF/DAT/ACK/EOF/ERR/RJC` (`0x40..0x4F`) codec supporting Alpha Juno & MKS-50 `.syx`, `.mid`, and `.zip` imports. Includes Factory Preset (`P11–P88`), Factory Memory (`M11–M88`, featuring `M-86 "What the"`), Factory Alt, Mythical, and the deduplicated LlamaMusic collection (see [presets/README.md](presets/README.md)).
+- **SysEx & 1,284 Pre-Bundled Tones:** Full `APR` (`0x35`), `IPR` (`0x36`), `BLD` (`0x37`), and handshake `WSF/RQF/DAT/ACK/EOF/ERR/RJC` (`0x40..0x4F`) codec supporting Alpha Juno & MKS-50 `.syx`, `.mid`, and `.zip` imports. Boots into **`Alan M Bank A`** (64 translated tones from Alan Marcero's SH-01A, JP-08, and Slim Phatty banks, also seeded into the virtual `M-64C` cartridge), alongside Factory Preset (`P11–P88`), Factory Memory (`M11–M88`, featuring `M-86 "What the"`), Factory Alt, Mythical, and the deduplicated LlamaMusic collection (see [presets/README.md](presets/README.md)).
 - **Virtual `M-64C` Cartridge & Suite Features:** Writable 2 KB `M-64C` cartridge (`C11–C88`) with write-protect probe and plugin-state persistence, 3-pane Patch & Bank Browser, A/B compare, Undo/Redo, and unified 3-item right-click / Alt-click menu (`Lock Param`, `CC Assignment`, `Value`).
 
 ## Formats & Identifiers
@@ -58,7 +60,7 @@ cmake --build build -j4
 
 Optional CMake flags:
 - `-DOPENAM_AJ2_TRADEMARK_FREE=ON` — replace Roland faceplate branding with `OpenAM-AlphaJuno2`.
-- `-DOPENAM_AJ2_EMBED_ROM_PATH=/path/to/rom.bin` — optional private build-time ROM embedding (empty by default).
+- `-DOPENAM_AJ2_EMBED_ROM_PATH=/path/to/rom.bin` — optional local build-time ROM embedding (empty by default).
 - `-DOPENAM_AJ2_BUILD_TESTS=ON` — build CTest targets (`test_8032`, `test_aj2_dsp`, `test_aj2_sysex`, `test_aj2_standalone`, `test_aj2_hw`).
 
 ## Documentation
