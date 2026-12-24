@@ -581,6 +581,15 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         check(noteOffPeak > 0.0f && ring < proc.getTailLengthSeconds(), "The longest release falls below -60 dBFS within the reported tail");
     }
 
+    // 7m) The editor owns a TooltipWindow, without which JUCE shows no setTooltip text.
+    // TooltipWindow::getTipFor returns "" in this tool, because JUCE shows tips only in the active app.
+    {
+        int tooltipWindows = 0;
+        for (auto* child : ed->getChildren())
+            tooltipWindows += dynamic_cast<juce::TooltipWindow*>(child) != nullptr ? 1 : 0;
+        check(tooltipWindows == 1, "The editor owns one TooltipWindow, so control tooltips can show");
+    }
+
     // 8) ProcessBlock try_to_lock miss clears midiMessages
     {
         juce::AudioBuffer<float> buf(2, 128);
