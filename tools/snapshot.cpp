@@ -319,6 +319,31 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     ed->toggleBrowserOverlay(false);
     check(!ed->isBrowserOverlayOpen(), "PatchBrowserComponent closes cleanly");
 
+    // 7c) SoftClip passes a -6 dBFS sine unchanged and holds +6 dBFS under the ceiling
+    {
+        suite::SafetyLimiter lim;
+        lim.setMode(suite::SafetyLimiter::Mode::SoftClip);
+        lim.setMasterVolumeDb(0.0f);
+        lim.setCeilingDb(-0.3f);
+        lim.prepare(48000.0);
+        float quietErr = 0.0f;
+        float loudPeak = 0.0f;
+        for (float amp : { 0.5f, 2.0f }) {
+            std::vector<float> l(4800), r(4800);
+            for (size_t i = 0; i < l.size(); ++i)
+                l[i] = r[i] = amp * std::sin(juce::MathConstants<float>::twoPi * 1000.0f * float(i) / 48000.0f);
+            const std::vector<float> in = l;
+            lim.process(l.data(), r.data(), int(l.size()));
+            for (size_t i = 0; i < l.size(); ++i) {
+                quietErr = amp < 1.0f ? std::max(quietErr, std::abs(l[i] - in[i])) : quietErr;
+                loudPeak = amp > 1.0f ? std::max(loudPeak, std::abs(l[i])) : loudPeak;
+            }
+        }
+        std::printf("[INFO] SoftClip: -6 dBFS max error %.6f, +6 dBFS peak %.6f\n", quietErr, loudPeak);
+        check(quietErr == 0.0f && loudPeak <= std::pow(10.0f, -0.3f / 20.0f),
+              "SoftClip leaves a -6 dBFS sine unchanged and holds +6 dBFS at the ceiling");
+    }
+
     // 7i) With a ROM, the bank selector names the group that plays
     if (proc.getUiSnapshot().romLoaded) {
         juce::AudioBuffer<float> buf(2, 256);
