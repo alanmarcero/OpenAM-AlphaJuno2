@@ -364,6 +364,13 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
               "SoftClip leaves a -6 dBFS sine unchanged and holds +6 dBFS at the ceiling");
     }
 
+    // 7e) Validators and test hosts stay out of the last-session file
+    check(suite::LastSessionState::isPluginHelperProcessName("auvaltool")
+              && suite::LastSessionState::isPluginHelperProcessName("pluginval")
+              && suite::LastSessionState::isPluginHelperProcessName("vst3plugintesthost")
+              && !suite::LastSessionState::isPluginHelperProcessName("reaper"),
+          "LastSessionState stays off in auval, pluginval and the VST3 test host");
+
     // 7f) Crash recovery checks the settings file that the Standalone app writes
 #if JUCE_MAC
     {
