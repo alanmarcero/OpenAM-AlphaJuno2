@@ -200,6 +200,8 @@ public:
     }
 
     std::function<void(const juce::String &paramId, juce::Component &anchor, const juce::MouseEvent &e)> onParamContextMenu;
+    // Opens Lock Param, CC Assignment and Value for the ANALOG item's model, body and vintage.
+    std::function<void(const std::vector<juce::String> &paramIds)> onParamGroupMenu;
     std::function<void(const char *label)> onUndoCheckpoint;
     std::function<juce::Font(float heightPx, bool mono)> fontProvider;
 
@@ -274,11 +276,19 @@ public:
             vintMenu.addItem(300 + i, lbl, true, std::abs(curVint - kPcts[i]) <= 12);
         }
         menu.addSubMenu("Vintage (Drift & Trim)", vintMenu);
+        if (onParamGroupMenu) {
+            menu.addSeparator();
+            menu.addItem(400, "Lock / CC / Value...");
+        }
     }
 
     void applyAnalogModeMenuResult(int result)
     {
         static constexpr float kPcts[5] = {100.0f, 75.0f, 50.0f, 25.0f, 0.0f};
+        if (result == 400) {
+            onParamGroupMenu({kParamUnisonModel, kParamUnisonBody, kParamUnisonVintage});
+            return;
+        }
         if (result >= 101 && result <= 103) {
             setParamWithGesture(kParamUnisonModel, static_cast<float>(result - 101));
             return;

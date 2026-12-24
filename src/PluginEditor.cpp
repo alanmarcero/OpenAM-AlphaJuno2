@@ -149,7 +149,7 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
             p->setValueNotifyingHost(norm);
     };
     volSlider_->onContextMenu = [this](const juce::String& id, juce::Component& anchor, const juce::MouseEvent&) {
-        showParamMenu(id, anchor);
+        showParamMenu({ id }, anchor);
     };
     stage_.addAndMakeVisible(volSlider_);
 
@@ -191,8 +191,9 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
             return mono ? look_.monoMedium(h) : look_.condensedBold(h).withExtraKerningFactor(0.04f);
         };
         unisonStrip_.onParamContextMenu = [this](const juce::String& id, juce::Component& anchor, const juce::MouseEvent&) {
-            showParamMenu(id, anchor);
+            showParamMenu({ id }, anchor);
         };
+        unisonStrip_.onParamGroupMenu = [this](const std::vector<juce::String>& ids) { showParamMenu(ids, unisonStrip_); };
         unisonStrip_.onUndoCheckpoint = [this](const char* lbl) { proc_.pushUndoCheckpoint(lbl); };
         stage_.addAndMakeVisible(unisonStrip_);
     }
@@ -205,7 +206,7 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
 
     // Collapsible PG-300 deck (collapsed by default)
     pg300_.onParamContextMenu = [this](const juce::String& id, juce::Component& anchor, const juce::MouseEvent&) {
-        showParamMenu(id, anchor);
+        showParamMenu({ id }, anchor);
     };
     pg300_.setVisible(false);
     stage_.addAndMakeVisible(pg300_);
@@ -764,10 +765,10 @@ juce::Rectangle<int> OpenAlphaJuno2Editor::logicalToScreenRect(juce::Component& 
     return target.getScreenBounds();
 }
 
-void OpenAlphaJuno2Editor::showParamMenu(const juce::String& paramId, juce::Component& anchor) {
+void OpenAlphaJuno2Editor::showParamMenu(std::vector<juce::String> paramIds, juce::Component& anchor) {
     // Strict unified 3-item context menu via OpenAM-JX8P MidiCcMapping (Lock Param, CC Assignment, Value).
     juce::Component::SafePointer<OpenAlphaJuno2Editor> safe(this);
-    proc_.midiCc().showMenu(paramId, anchor, &look_, logicalToScreenRect(anchor),
+    proc_.midiCc().showMenu(std::move(paramIds), anchor, &look_, logicalToScreenRect(anchor),
         [safe](bool isOpen) {
             if (safe == nullptr) return;
             safe->openMenuCount_ = std::max(0, safe->openMenuCount_ + (isOpen ? 1 : -1));

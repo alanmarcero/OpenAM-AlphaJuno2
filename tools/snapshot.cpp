@@ -410,6 +410,28 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         check(name == "BENDER RANGE", "p35_bender_range is named BENDER RANGE");
     }
 
+    // 7h) The ANALOG menu reaches Lock Param, CC Assignment and Value for the unison parameters
+    {
+        std::function<suite::AnalogUnisonStrip*(juce::Component&)> findStrip = [&](juce::Component& c) -> suite::AnalogUnisonStrip* {
+            if (auto* strip = dynamic_cast<suite::AnalogUnisonStrip*>(&c)) return strip;
+            for (auto* child : c.getChildren())
+                if (auto* found = findStrip(*child)) return found;
+            return nullptr;
+        };
+        auto* strip = findStrip(*ed);
+        juce::PopupMenu menu;
+        if (strip != nullptr) strip->buildAnalogModeMenu(menu);
+        bool hasItem = false;
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+            hasItem = hasItem || it.getItem().text == "Lock / CC / Value...";
+        const int menusBefore = ed->openMenuCount();
+        if (hasItem) strip->applyAnalogModeMenuResult(400);
+        const int menusOpened = ed->openMenuCount() - menusBefore;
+        juce::PopupMenu::dismissAllActiveMenus();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        check(hasItem && menusOpened == 1, "ANALOG menu opens Lock Param, CC Assignment and Value");
+    }
+
     // 7i) With a ROM, the bank selector names the group that plays
     if (proc.getUiSnapshot().romLoaded) {
         juce::AudioBuffer<float> buf(2, 256);
