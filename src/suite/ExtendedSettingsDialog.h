@@ -132,14 +132,6 @@ private:
         auto *page = new OwningTabPage();
         int y = 12;
 
-        auto addToggle = [&](const juce::String &label, bool val, std::function<void(bool)> fn) {
-            auto *tb = page->make<juce::ToggleButton>(label);
-            tb->setToggleState(val, juce::dontSendNotification);
-            tb->onClick = [tb, cbFn = std::move(fn)]() { cbFn(tb->getToggleState()); };
-            tb->setBounds(12, y, 320, 22);
-            y += 28;
-        };
-
         auto addCombo = [&](const juce::String &label, const juce::StringArray &items, int curIdx, std::function<void(int)> fn) {
             auto *lbl = page->make<juce::Label>(juce::String(), label);
             lbl->setBounds(12, y, 152, 22);
