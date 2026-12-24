@@ -460,16 +460,18 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         const float clickPeak = buf.getMagnitude(0, 256);
         bridge.setMetronomeEnabled(false);
         const auto wavFile = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("aj2_rec_check.wav");
-        bridge.startRecordingWav(wavFile, proc.getSampleRate());
+        const bool started = bridge.startRecordingWav(wavFile, 48000.0);
         for (int b = 0; b < 16; ++b) proc.processBlock(buf, none);
         bridge.stopRecordingWav();
         bridge.setDeviceManager(nullptr);
         juce::WavAudioFormat wav;
-        const std::unique_ptr<juce::AudioFormatReader> reader(wav.createReaderFor(wavFile.createInputStream().release(), true));
+        std::unique_ptr<juce::AudioFormatReader> reader;
+        if (auto stream = wavFile.createInputStream())
+            reader.reset(wav.createReaderFor(stream.release(), true));
         const juce::int64 frames = reader != nullptr ? reader->lengthInSamples : 0;
         std::printf("[INFO] Rec WAV frames %lld of %d, peak %.4f without and %.4f with the metronome\n",
                     (long long) frames, 16 * 256, double(offPeak), double(clickPeak));
-        check(frames == 16 * 256, "Standalone Rec WAV records every output frame");
+        check(started && frames == 16 * 256, "Standalone Rec WAV records every output frame");
         check(clickPeak > offPeak + 0.05f, "Standalone metronome adds its click to the output");
         wavFile.deleteFile();
     }
