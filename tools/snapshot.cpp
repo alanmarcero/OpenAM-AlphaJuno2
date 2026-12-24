@@ -274,9 +274,13 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         umb.addEvent(juce::MidiMessage::noteOn(1, 60, uint8_t(100)), 0);
         double sideEnergy = 0.0;
         bool allFinite = true;
-        for (int b = 0; b < 8; ++b) {
+        // With a ROM, the firmware reads the PG-300 messages that the sweep queued at 31.25 kbps before it reads this note.
+        const int unisonBlocks = proc.getUiSnapshot().romLoaded ? 96 : 8;
+        int firstSoundingBlock = -1;
+        for (int b = 0; b < unisonBlocks; ++b) {
             if (b > 0) umb.clear();
             proc.processBlock(ubuf, umb);
+            if (firstSoundingBlock < 0 && ubuf.getMagnitude(0, 256) > 0.0f) firstSoundingBlock = b;
             for (int s = 0; s < 256; ++s) {
                 const float l = ubuf.getSample(0, s);
                 const float r = ubuf.getSample(1, s);
@@ -287,6 +291,7 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         umb.clear();
         umb.addEvent(juce::MidiMessage::noteOff(1, 60, uint8_t(0)), 0);
         proc.processBlock(ubuf, umb);
+        std::printf("[INFO] Analog Unison: first sounding block %d of %d, |L-R| sum %.4f\n", firstSoundingBlock, unisonBlocks, sideEnergy);
         check(allFinite && sideEnergy > 0.05, "Analog Unison produces finite wide stereo output");
 
         // Toggle unison back to default OFF
