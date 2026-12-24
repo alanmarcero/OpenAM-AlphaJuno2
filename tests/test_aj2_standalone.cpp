@@ -261,6 +261,48 @@ int main() {
             check(std::abs(t1 / kFirmwareMs[k] - 1.0) < 0.05, "ENV T1 matches the v2.5U firmware time");
             check(std::abs(t2 / kFirmwareMs[k] - 1.0) < 0.05, "ENV T2 matches the v2.5U firmware time");
         }
+
+        // The same probe: T3 and T4 fall exponentially and reach 50% at 260 ms at 64 and 2208 ms at 96.
+        auto halfFallMs = [](uint8_t t3, uint8_t t4) {
+            aj2::Aj2StandaloneEngine eng;
+            const double sr = 8000.0;
+            eng.setSampleRate(sr);
+            eng.setParamSysex(aj2::kChorusOn, 0);
+            eng.setParamSysex(aj2::kVcfFreq, 0);
+            eng.setParamSysex(aj2::kVcfEnv, 127);
+            eng.setParamSysex(aj2::kVcfLfo, 0);
+            eng.setParamSysex(aj2::kVcfKeyFollow, 0);
+            eng.setParamSysex(aj2::kEnvKeyFollow, 0);
+            eng.setParamSysex(aj2::kEnvT1, 0);
+            eng.setParamSysex(aj2::kEnvL1, 127);
+            eng.setParamSysex(aj2::kEnvT2, 0);
+            eng.setParamSysex(aj2::kEnvL2, 127);
+            eng.setParamSysex(aj2::kEnvT3, t3);
+            eng.setParamSysex(aj2::kEnvL3, t4 == 0 ? 0 : 127);
+            eng.setParamSysex(aj2::kEnvT4, t4);
+            float l, r;
+            for (int i = 0; i < 400; ++i) eng.renderSample(l, r); // settle the VCF CV at 0
+            eng.noteOn(60, 100);
+            const size_t noteOffAt = static_cast<size_t>(sr * 0.2);
+            std::vector<float> cv(static_cast<size_t>(sr * 4.5));
+            for (size_t i = 0; i < cv.size(); ++i) {
+                if (t4 != 0 && i == noteOffAt) eng.noteOff(60);
+                eng.renderSample(l, r);
+                cv[i] = eng.analog().voiceTelemetry(0).vcfCv;
+            }
+            const auto peak = std::max_element(cv.begin(), cv.end());
+            const auto fallStart = (t4 != 0) ? cv.begin() + static_cast<std::ptrdiff_t>(noteOffAt) : peak;
+            const auto half = std::find_if(fallStart, cv.end(), [&](float c) { return c <= 0.5f * *peak; });
+            return static_cast<double>(half - fallStart) / sr * 1000.0;
+        };
+        constexpr double kFirmwareHalfMs[2] = { 260.0, 2208.0 };
+        for (int k = 0; k < 2; ++k) {
+            const double t3 = halfFallMs(kTime[k], 0);
+            const double t4 = halfFallMs(0, kTime[k]);
+            std::printf("[INFO] ENV %u: T3 50%% %.1f ms, T4 50%% %.1f ms (firmware %.1f ms)\n", kTime[k], t3, t4, kFirmwareHalfMs[k]);
+            check(std::abs(t3 / kFirmwareHalfMs[k] - 1.0) < 0.10, "ENV T3 50% time matches the v2.5U firmware");
+            check(std::abs(t4 / kFirmwareHalfMs[k] - 1.0) < 0.10, "ENV T4 50% time matches the v2.5U firmware");
+        }
     }
 
     // Smooth 10 ms RMS release tail in both ENV (mode 0) and GATE (mode 1) VCA modes

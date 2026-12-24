@@ -366,7 +366,7 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
             if (std::abs(v.envLevel - l2) <= 1e-4f) v.stage = EnvStage::Decay2;
         }
         if (v.stage == EnvStage::Decay2) {
-            const double tau = envTimeSec(t3v, 0.008, kybdMul) * 0.35;
+            const double tau = envTimeSec(t3v, 0.008, kybdMul) * 0.72;
             const float alpha = static_cast<float>(1.0 - std::exp(-dtSec / tau));
             v.envLevel += (l3 - v.envLevel) * alpha;
             if (std::abs(v.envLevel - l3) <= 1e-4f) {
@@ -375,7 +375,7 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
             }
         }
         if (v.stage == EnvStage::Release) {
-            const double tau = envTimeSec(t4v, 0.008, kybdMul) * 0.35;
+            const double tau = envTimeSec(t4v, 0.008, kybdMul) * 0.72;
             v.envLevel *= static_cast<float>(std::exp(-dtSec / tau));
             if (v.envLevel < 1.5e-5f) {
                 v.envLevel = 0.0f;
