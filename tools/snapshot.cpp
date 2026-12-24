@@ -319,6 +319,20 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     ed->toggleBrowserOverlay(false);
     check(!ed->isBrowserOverlayOpen(), "PatchBrowserComponent closes cleanly");
 
+    // 7i) With a ROM, the bank selector names the group that plays
+    if (proc.getUiSnapshot().romLoaded) {
+        juce::AudioBuffer<float> buf(2, 256);
+        juce::MidiBuffer none;
+        for (const auto btn : { aj2::Button::CartridgeGroup, aj2::Button::PresetGroup, aj2::Button::Num1 }) {
+            proc.tapButton(btn);
+            for (int b = 0; b < 30; ++b) proc.processBlock(buf, none);
+        }
+        const auto snap = proc.getUiSnapshot();
+        std::printf("[INFO] ROM group %d (0 preset), selector %s\n", int(snap.activeGroup), snap.activeBankName);
+        check(snap.activeGroup == 0 && std::string(snap.activeBankName) == "Factory Preset (P11-P88)",
+              "With a ROM, the bank selector names the preset group that plays");
+    }
+
     // 8) ProcessBlock try_to_lock miss clears midiMessages
     {
         juce::AudioBuffer<float> buf(2, 128);

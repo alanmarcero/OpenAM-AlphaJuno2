@@ -977,10 +977,10 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
             prevRomPatchCode_ = patchCode;
             prevRomCart_ = isCart;
             const int slot = static_cast<int>(patchCode & 0x3Fu);
-            if (isCart)
-                setActiveBankMetaLocked("cartridge", "M-64C Cartridge", slot);
-            else if ((patchCode & 0x40u) != 0u)
+            if ((patchCode & 0x40u) != 0u)
                 setActiveBankMetaLocked("preset", "Factory Preset (P11-P88)", slot);
+            else if (isCart)
+                setActiveBankMetaLocked("cartridge", "M-64C Cartridge", slot);
             else
                 setActiveBankMetaLocked("memory", "Memory (M11-M88)", slot);
             ++editGen_;
