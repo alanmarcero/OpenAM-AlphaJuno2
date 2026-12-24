@@ -506,10 +506,16 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
             renderUntilSilent();
             return onset;
         };
+        // Each edit sets the parameter and sends it to the firmware, as a PG-300 slider does.
+        const auto edit = [&](int p, uint8_t sysexValue) {
+            if (auto* prm = proc.apvts.getParameter(aj2::kParamSpecs[size_t(p)].id))
+                prm->setValueNotifyingHost(prm->convertTo0to1(float(aj2::sysexToUiValue(p, sysexValue))));
+            proc.sendPg300Param(uint8_t(p), sysexValue);
+        };
         const auto burst = [&](const std::array<uint8_t, aj2::kToneParamCount>& first, const std::array<uint8_t, aj2::kToneParamCount>& last) {
             for (int p = 0; p < aj2::kToneParamCount; ++p) {
-                proc.sendPg300Param(uint8_t(p), first[size_t(p)]);
-                proc.sendPg300Param(uint8_t(p), last[size_t(p)]);
+                edit(p, first[size_t(p)]);
+                edit(p, last[size_t(p)]);
             }
         };
         const auto mismatches = [&](const std::array<uint8_t, aj2::kToneParamCount>& want) {
