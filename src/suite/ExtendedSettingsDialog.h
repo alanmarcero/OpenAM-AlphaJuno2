@@ -167,10 +167,6 @@ private:
                  settings_.rt.limiterMode, [this](int idx) { settings_.rt.limiterMode = idx; emitChange(); });
         addSlider("Limiter Ceiling (dB):", -6.0, 0.0, 0.1, settings_.rt.limiterCeilingDb,
                   [this](double v) { settings_.rt.limiterCeilingDb = static_cast<float>(v); emitChange(); });
-        addToggle("Turbo Serial Link (vs 31.25 kbps UART)", settings_.rt.turboMidi, [this](bool v) {
-            settings_.rt.turboMidi = v;
-            emitChange();
-        });
         addSlider("Master Tune A4 (Hz):", 436.0, 448.0, 0.1, settings_.rt.masterTuneA4Hz,
                   [this](double v) { settings_.rt.masterTuneA4Hz = v; emitChange(); });
 
@@ -278,22 +274,6 @@ private:
         chBox->onChange = [this, chBox]() { settings_.rt.midiChannelFilter = chBox->getSelectedId() - 1; emitChange(); };
         y += 28;
 
-        auto addSlider = [&](const juce::String &lblTxt, double lo, double hi, double step, double val, std::function<void(double)> fn) {
-            auto *l = page->make<juce::Label>(juce::String(), lblTxt);
-            l->setBounds(12, y, 140, 22);
-            auto *s = page->make<juce::Slider>(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-            s->setRange(lo, hi, step);
-            s->setValue(val, juce::dontSendNotification);
-            s->setBounds(156, y, 180, 22);
-            s->onValueChange = [s, cbFn = std::move(fn)]() { cbFn(s->getValue()); };
-            y += 28;
-        };
-
-        addSlider("Velocity Curve:", -1.0, 1.0, 0.05, settings_.rt.velocityCurve,
-                  [this](double v) { settings_.rt.velocityCurve = static_cast<float>(v); emitChange(); });
-        addSlider("Aftertouch Curve:", -1.0, 1.0, 0.05, settings_.rt.aftertouchCurve,
-                  [this](double v) { settings_.rt.aftertouchCurve = static_cast<float>(v); emitChange(); });
-
         auto *scaleLbl = page->make<juce::Label>(juce::String(), "Scale Lock:");
         scaleLbl->setBounds(12, y, 140, 22);
         auto *scaleBox = page->make<juce::ComboBox>();
@@ -399,8 +379,6 @@ private:
                   [this](bool v) { settings_.qwertyCaptureEnabled = v; emitChange(); });
         addToggle("Enable Mouse Scroll-Wheel on Controls", settings_.scrollWheelEnabled,
                   [this](bool v) { settings_.scrollWheelEnabled = v; emitChange(); });
-        addToggle("Show Tooltips", settings_.tooltipsEnabled,
-                  [this](bool v) { settings_.tooltipsEnabled = v; emitChange(); });
 
         auto *saveDefBtn = page->make<juce::TextButton>("Save as Default Preferences");
         saveDefBtn->setBounds(12, y + 8, 220, 26);

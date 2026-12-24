@@ -319,6 +319,26 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     ed->toggleBrowserOverlay(false);
     check(!ed->isBrowserOverlayOpen(), "PatchBrowserComponent closes cleanly");
 
+    // 7b) Extended Settings shows no control for a setting that the plugin never reads
+    {
+        ed->toggleSettingsOverlay(true);
+        juce::StringArray texts;
+        std::function<void(juce::Component&)> collect = [&](juce::Component& c) {
+            if (auto* label = dynamic_cast<juce::Label*>(&c)) texts.add(label->getText());
+            if (auto* button = dynamic_cast<juce::Button*>(&c)) texts.add(button->getButtonText());
+            if (auto* tabs = dynamic_cast<juce::TabbedComponent*>(&c))
+                for (int i = 0; i < tabs->getNumTabs(); ++i) collect(*tabs->getTabContentComponent(i));
+            for (auto* child : c.getChildren()) collect(*child);
+        };
+        collect(*ed);
+        ed->toggleSettingsOverlay(false);
+        juce::StringArray shown;
+        for (const auto* t : { "Turbo Serial Link (vs 31.25 kbps UART)", "Velocity Curve:", "Aftertouch Curve:", "Show Tooltips" })
+            if (texts.contains(t)) shown.add(t);
+        std::printf("[INFO] Extended Settings unread controls shown: %d (%s)\n", shown.size(), shown.joinIntoString(", ").toRawUTF8());
+        check(shown.isEmpty() && texts.contains("Scale Lock:"), "Extended Settings hides every control whose setting the plugin never reads");
+    }
+
     // 7c) SoftClip passes a -6 dBFS sine unchanged and holds +6 dBFS under the ceiling
     {
         suite::SafetyLimiter lim;
