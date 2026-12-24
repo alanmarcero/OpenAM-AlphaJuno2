@@ -364,6 +364,29 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
               "SoftClip leaves a -6 dBFS sine unchanged and holds +6 dBFS at the ceiling");
     }
 
+    // 7d) A state restore sets bool parameters that hold a raw host value to exactly on
+    {
+        std::vector<juce::AudioProcessorParameter*> bools;
+        for (auto* p : proc.getParameters())
+            if (dynamic_cast<juce::AudioParameterBool*>(p) != nullptr) bools.push_back(p);
+        std::vector<float> before;
+        for (auto* b : bools) {
+            before.push_back(b->getValue());
+            b->setValueNotifyingHost(1.0f);
+        }
+        juce::MemoryBlock saved;
+        proc.getStateInformation(saved);
+        for (auto* b : bools) b->setValueNotifyingHost(0.6f);
+        proc.setStateInformation(saved.getData(), int(saved.getSize()));
+        int stuck = 0;
+        for (size_t i = 0; i < bools.size(); ++i) {
+            stuck += bools[i]->getValue() != 1.0f ? 1 : 0;
+            bools[i]->setValueNotifyingHost(before[i]);
+        }
+        std::printf("[INFO] bool parameters %d, stuck after restore %d\n", int(bools.size()), stuck);
+        check(!bools.empty() && stuck == 0, "setStateInformation restores bool parameters that held a raw 0.6");
+    }
+
     // 7e) Validators and test hosts stay out of the last-session file
     check(suite::LastSessionState::isPluginHelperProcessName("auvaltool")
               && suite::LastSessionState::isPluginHelperProcessName("pluginval")

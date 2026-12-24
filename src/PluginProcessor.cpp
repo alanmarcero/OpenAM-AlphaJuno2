@@ -1994,6 +1994,9 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
         const auto tree = juce::ValueTree::fromXml(*apvtsXml);
         if (tree.isValid()) {
             apvts.replaceState(tree);
+            // replaceState keeps a raw host value, such as 0.6, in a bool parameter.
+            for (auto* p : getParameters())
+                if (auto* b = dynamic_cast<juce::AudioParameterBool*>(p)) p->setValue(b->get() ? 1.0f : 0.0f);
             midiCc_.restoreState(tree);
         }
     }
