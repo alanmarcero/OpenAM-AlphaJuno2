@@ -306,6 +306,37 @@ int main() {
     }
 
     {
+        // The v2.5U ROM ends a T4 release in finite time: its VCA CV reaches 0.2% of the note-off level at these times.
+        constexpr uint8_t kT4[3] = { 96, 112, 127 };
+        constexpr double kFirmwareEndSec[3] = { 11.57, 22.96, 39.04 };
+        for (int k = 0; k < 3; ++k) {
+            aj2::Aj2StandaloneEngine eng;
+            const double sr = 8000.0;
+            eng.setSampleRate(sr);
+            eng.setParamSysex(aj2::kEnvKeyFollow, 0);
+            eng.setParamSysex(aj2::kEnvT1, 0);
+            eng.setParamSysex(aj2::kEnvL1, 127);
+            eng.setParamSysex(aj2::kEnvT2, 0);
+            eng.setParamSysex(aj2::kEnvL2, 127);
+            eng.setParamSysex(aj2::kEnvT3, 0);
+            eng.setParamSysex(aj2::kEnvL3, 127);
+            eng.setParamSysex(aj2::kEnvT4, kT4[k]);
+            eng.setParamSysex(aj2::kVcaEnvMode, 0);
+            float l, r;
+            eng.noteOn(36, 127);
+            for (int i = 0; i < 8000; ++i) eng.renderSample(l, r);
+            const float cv0 = eng.analog().voiceTelemetry(0).vcaCv;
+            eng.noteOff(36);
+            int n = 0;
+            for (; n < static_cast<int>(sr * 150.0) && eng.analog().voiceTelemetry(0).vcaCv >= 0.002f * cv0; ++n)
+                eng.renderSample(l, r);
+            const double endSec = n / sr;
+            std::printf("[INFO] ENV T4 %u: VCA at 0.2%% after %.2f s (firmware %.2f s)\n", kT4[k], endSec, kFirmwareEndSec[k]);
+            check(std::abs(endSec / kFirmwareEndSec[k] - 1.0) < 0.10, "ENV T4 release ends at the v2.5U firmware time");
+        }
+    }
+
+    {
         // Each ENV stage must reach its level, also at its longest time. At DCO ENV 127, one unit of
         // level is 32 semitones, so the pitch against an instant envelope gives the level error.
         auto startNote = [](aj2::Aj2StandaloneEngine& eng, uint8_t t1, uint8_t l1, uint8_t t2, uint8_t l2,

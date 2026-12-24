@@ -375,8 +375,9 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
             }
         }
         if (v.stage == EnvStage::Release) {
-            const double tau = envTimeSec(t4v, 0.008, kybdMul) * 0.72;
-            v.envLevel *= static_cast<float>(std::exp(-dtSec / tau));
+            // The v2.5U release also falls 0.0106 of full level per second, so T4 127 ends after about 39 s (ROM fit).
+            const double tau = envTimeSec(t4v, 0.00577, kybdMul) * 0.887;
+            v.envLevel -= v.envLevel * (1.0 - std::exp(-dtSec / tau)) + 0.0106 * dtSec;
             if (v.envLevel < 1.5e-5f) {
                 v.envLevel = 0.0f;
                 v.stage = EnvStage::Idle;
