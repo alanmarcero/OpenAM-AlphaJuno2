@@ -403,6 +403,13 @@ void Pg300Panel::paintStepScale(juce::Graphics& g, const SliderSlot& s, const Aj
         for (int i = 0; i < 4; ++i) {
             const float ty = syBot - (static_cast<float>(i) / 3.0f) * sh;
             // Inverted visual mapping: i=3 (top) = mode 0 (NORM/ENV), i=0 (bottom) = mode 3 (DYN).
+            if (idx == aj2::kVcfEnvMode && i == 0) {
+                // VCF mode 3 uses key velocity only, so the PG-300 marks it "dyn".
+                g.setColour(ink);
+                g.setFont(look_.condensedBold(6.0f));
+                g.drawText("dyn", sx - 22.0f, ty - 3.5f, 14.0f, 7.0f, juce::Justification::centredRight, false);
+                continue;
+            }
             Aj2Look::drawEnvModeGlyph(g, { sx - 21.5f, ty - 3.5f, 12.0f, 7.0f }, 3 - i, isVca, ink);
         }
         // Subtle hairline bracket around bottom 2 icons (DYNAMICS modes), label below full cap travel.
