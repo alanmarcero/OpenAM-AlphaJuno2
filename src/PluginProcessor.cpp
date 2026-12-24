@@ -968,6 +968,11 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
     safetyLimiter_.setMasterVolumeDb(20.0f * std::log10(std::max(1.0f, MidiCcMapping::valueForEntry(ccMasterVol_))));
     safetyLimiter_.process(outL, outR, numSamples);
 
+    auto& bridge = suite::StandaloneAudioBridge::instance();
+    bridge.mixMetronomeIfEnabled(outL, outR, numSamples, sampleRate_);
+    const float* tapPtrs[2] = { outL, outR };
+    bridge.tapAudioBlock(tapPtrs, 2, numSamples);
+
     if (board_.isRomLoaded() && ++romSyncDecim_ >= 12) {
         romSyncDecim_ = 0;
         const auto cur = board_.readEditBufferTone();
