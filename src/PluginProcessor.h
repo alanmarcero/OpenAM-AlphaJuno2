@@ -97,7 +97,8 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
+    // ENV T4 = 127 releases with a 21.6 s time constant (30 s x 0.72) and reaches -60 dB after 149.2 s; the chorus has no ring.
+    double getTailLengthSeconds() const override { return 150.0; }
 
     int getNumPrograms() override { return 192; }
     int getCurrentProgram() override;

@@ -540,6 +540,40 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         check(nudgedMismatches == 0 && restoredMismatches == 0, "With a ROM, the firmware ends on the last value of each queued PG-300 edit");
     }
 
+    // 7l) The longest release, ENV T4 = 127, falls 60 dB below its note-off level within the reported tail
+    {
+        aj2::Aj2StandaloneEngine eng;
+        const double sr = 24000.0;
+        eng.setSampleRate(sr);
+        // The chorus has no feedback; its BBD hiss would hide the -60 dB point, so it stays off here.
+        const std::pair<int, int> toneUi[] = { { aj2::kDcoSaw, 1 }, { aj2::kChorusOn, 0 }, { aj2::kVcfFreq, 127 },
+            { aj2::kVcfEnv, 0 }, { aj2::kVcfLfo, 0 }, { aj2::kVcfKeyFollow, 0 }, { aj2::kEnvKeyFollow, 0 }, { aj2::kEnvT1, 0 },
+            { aj2::kEnvL1, 127 }, { aj2::kEnvT2, 0 }, { aj2::kEnvL2, 127 }, { aj2::kEnvT3, 0 }, { aj2::kEnvL3, 127 },
+            { aj2::kEnvT4, 127 }, { aj2::kVcaEnvMode, 0 }, { aj2::kVcaLevel, 127 } };
+        for (const auto& [param, ui] : toneUi) eng.setParamSysex(uint8_t(param), aj2::uiToSysexValue(param, ui));
+        eng.noteOn(36, 127);
+        const int window = 1024;
+        const int noteOffWindow = int(2.0 * sr) / window;
+        const int windows = int((2.0 + proc.getTailLengthSeconds() + 10.0) * sr) / window;
+        float noteOffPeak = 0.0f;
+        int lastLoud = 0;
+        for (int w = 0; w < windows; ++w) {
+            if (w == noteOffWindow) eng.noteOff(36);
+            float peak = 0.0f;
+            for (int i = 0; i < window; ++i) {
+                float l = 0.0f, r = 0.0f;
+                eng.renderSample(l, r);
+                peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
+            }
+            if (w == noteOffWindow - 1) noteOffPeak = peak;
+            if (w >= noteOffWindow && peak >= noteOffPeak * 1.0e-3f) lastLoud = w + 1;
+        }
+        const double ring = double(lastLoud - noteOffWindow) * window / sr;
+        std::printf("[INFO] T4 = 127 release: -60 dB below the note-off peak %.4f after %.1f s; tail %.0f s\n",
+                    double(noteOffPeak), ring, proc.getTailLengthSeconds());
+        check(noteOffPeak > 0.0f && ring < proc.getTailLengthSeconds(), "The longest release falls 60 dB within the reported tail");
+    }
+
     // 8) ProcessBlock try_to_lock miss clears midiMessages
     {
         juce::AudioBuffer<float> buf(2, 128);
