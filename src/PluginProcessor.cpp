@@ -12,12 +12,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <optional>
 
 namespace {
 
 constexpr int64_t kMaxImportBytes = 16 * 1024 * 1024;
+// An IPR message is 10 bytes: F0 41 36 0n 23 20 01 pp vv F7.
+constexpr int kIprBytes = 10;
+constexpr int kAllQueuedParams = std::numeric_limits<int>::max();
 
 template <size_t N>
 void copyCStr(char (&dst)[N], const char* src) noexcept {
@@ -407,8 +411,7 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
                     lastToneUi_[p] = aj2::sysexToUiValue(p, qv);
                     patchDirty_.store(true, std::memory_order_relaxed);
                     if (board_.isRomLoaded()) {
-                        const auto ipr = aj2::encodeIpr(p, qv, board_.midiChannel());
-                        board_.sendMidiMessage(ipr.data(), ipr.size());
+                        queueRomParamLocked(p, qv);
                         prevRomParams_[p] = qv;
                         break;
                     }
@@ -478,6 +481,26 @@ void OpenAlphaJuno2Processor::syncLastToneUiLocked(const aj2::Tone& tone) noexce
         lastToneUi_[static_cast<size_t>(i)] = aj2::sysexToUiValue(i, tone.params[static_cast<size_t>(i)]);
 }
 
+void OpenAlphaJuno2Processor::queueRomParamLocked(uint8_t param, uint8_t sysexValue) noexcept {
+    romParamValue_[param] = sysexValue;
+    if (romParamWaiting_[param])
+        return;
+    romParamWaiting_[param] = true;
+    romParamOrder_[static_cast<size_t>((romParamHead_ + romParamCount_) % aj2::kToneParamCount)] = param;
+    ++romParamCount_;
+}
+
+void OpenAlphaJuno2Processor::feedRomParamsLocked(int maxQueuedBytes) {
+    while (romParamCount_ > 0 && board_.midiInQueued() < maxQueuedBytes) {
+        const uint8_t param = romParamOrder_[static_cast<size_t>(romParamHead_)];
+        romParamHead_ = (romParamHead_ + 1) % aj2::kToneParamCount;
+        --romParamCount_;
+        romParamWaiting_[param] = false;
+        const auto ipr = aj2::encodeIpr(param, romParamValue_[param], board_.midiChannel());
+        board_.sendMidiMessage(ipr.data(), ipr.size());
+    }
+}
+
 void OpenAlphaJuno2Processor::applyToneToActiveEngineLocked(const aj2::Tone& tone) {
     syncLastToneUiLocked(tone);
     prevRomParams_ = tone.params;
@@ -485,6 +508,7 @@ void OpenAlphaJuno2Processor::applyToneToActiveEngineLocked(const aj2::Tone& ton
     standalone_.resetToneModify();
     activeToneMod_ = aj2::Aj2StandaloneEngine::ToneModify::None;
     if (board_.isRomLoaded()) {
+        feedRomParamsLocked(kAllQueuedParams);
         const auto apr = aj2::encodeApr(tone, board_.midiChannel(), tone.hasExtPerf);
         board_.sendMidiMessage(apr.data(), apr.size());
     }
@@ -626,8 +650,7 @@ void OpenAlphaJuno2Processor::syncApvtsToEngineLocked() {
         const uint8_t sxVal = aj2::uiToSysexValue(i, uiVal);
         patchDirty_.store(true, std::memory_order_relaxed);
         if (board_.isRomLoaded()) {
-            const auto ipr = aj2::encodeIpr(static_cast<uint8_t>(i), sxVal, board_.midiChannel());
-            board_.sendMidiMessage(ipr.data(), ipr.size());
+            queueRomParamLocked(static_cast<uint8_t>(i), sxVal);
             prevRomParams_[static_cast<size_t>(i)] = sxVal;
             continue;
         }
@@ -674,6 +697,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
         const auto* raw = msg.getRawData();
         const size_t sz = static_cast<size_t>(msg.getRawDataSize());
         if (board_.isRomLoaded()) {
+            feedRomParamsLocked(kAllQueuedParams);
             board_.sendMidiMessage(raw, sz);
             return;
         }
@@ -783,6 +807,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             return;
         const int prog = msg.getProgramChangeNumber() & 0x7F;
         if (board_.isRomLoaded()) {
+            feedRomParamsLocked(kAllQueuedParams);
             board_.sendMidiMessage(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()));
             return;
         }
@@ -922,6 +947,8 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
         const bool useRom = board_.isRomLoaded();
         for (int i = 0; i < count; ++i) {
             float l = 0.0f, r = 0.0f;
+            // Less than one IPR message waits in the link, so a note waits behind one or two of them.
+            if (useRom && romParamCount_ > 0) feedRomParamsLocked(kIprBytes);
             if (useRom) board_.renderSample(l, r);
             if (!useRom) standalone_.renderSample(l, r);
             outL[start + i] = l;
@@ -1117,6 +1144,8 @@ bool OpenAlphaJuno2Processor::loadRomFromMemory(const uint8_t* data, size_t size
         tapHw(aj2::Button::CartridgeGroup);
         tapHw(aj2::Button::Bank1);
         tapHw(aj2::Button::Num1);
+        romParamCount_ = 0;
+        romParamWaiting_.fill(false);
         prevRomParams_ = board_.readEditBufferTone().params;
         prevRomPatchCode_ = board_.currentPatchCode();
         prevRomCart_ = board_.isCartridgeSelected();
@@ -1244,8 +1273,10 @@ bool OpenAlphaJuno2Processor::importSysexBytes(const uint8_t* data, size_t len, 
         if (parsed.tones.empty() && !parsed.iprChanges.empty()) {
             for (const auto& c : parsed.iprChanges)
                 standalone_.applyIpr(c.param, c.value);
-            if (board_.isRomLoaded())
+            if (board_.isRomLoaded()) {
+                feedRomParamsLocked(kAllQueuedParams);
                 board_.sendMidiMessage(data, len);
+            }
             ++editGen_;
             refreshSnapshotLocked();
         }

@@ -481,6 +481,65 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         wavFile.deleteFile();
     }
 
+    // 7k) With a ROM, queued PG-300 edits delay a note by at most two IPR messages, and the firmware keeps the last values
+    if (proc.getUiSnapshot().romLoaded) {
+        juce::AudioBuffer<float> buf(2, 256);
+        juce::MidiBuffer midi;
+        const auto renderUntilSilent = [&] {
+            for (int b = 0; b < 6000; ++b) {
+                proc.processBlock(buf, midi);
+                midi.clear();
+                if (buf.getMagnitude(0, 256) < 1.0e-6f) return;
+            }
+        };
+        // Samples from a note-on at sample 128 to its first sound
+        const auto noteDelay = [&] {
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, uint8_t(100)), 128);
+            int onset = -1;
+            for (int b = 0; b < 100 && onset < 0; ++b) {
+                proc.processBlock(buf, midi);
+                midi.clear();
+                for (int s = 0; s < 256 && onset < 0; ++s)
+                    if (std::abs(buf.getSample(0, s)) + std::abs(buf.getSample(1, s)) > 1.0e-6f) onset = b * 256 + s - 128;
+            }
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60, uint8_t(0)), 0);
+            renderUntilSilent();
+            return onset;
+        };
+        const auto burst = [&](const std::array<uint8_t, aj2::kToneParamCount>& first, const std::array<uint8_t, aj2::kToneParamCount>& last) {
+            for (int p = 0; p < aj2::kToneParamCount; ++p) {
+                proc.sendPg300Param(uint8_t(p), first[size_t(p)]);
+                proc.sendPg300Param(uint8_t(p), last[size_t(p)]);
+            }
+        };
+        const auto mismatches = [&](const std::array<uint8_t, aj2::kToneParamCount>& want) {
+            for (int b = 0; b < 100; ++b) proc.processBlock(buf, midi);
+            const auto have = proc.getUiSnapshot().toneSysex;
+            int n = 0;
+            for (int p = 0; p < aj2::kToneParamCount; ++p) n += have[size_t(p)] != want[size_t(p)] ? 1 : 0;
+            return n;
+        };
+        renderUntilSilent();
+        const int quietDelay = noteDelay();
+        const auto start = proc.getUiSnapshot().toneSysex;
+        std::array<uint8_t, aj2::kToneParamCount> nudged{};
+        for (int p = 0; p < aj2::kToneParamCount; ++p) {
+            const int ui = aj2::sysexToUiValue(p, start[size_t(p)]);
+            nudged[size_t(p)] = aj2::uiToSysexValue(p, ui > 0 ? ui - 1 : std::min(ui + 1, int(aj2::kParamSpecs[size_t(p)].uiMax)));
+        }
+        burst(start, nudged);
+        const int burstDelay = noteDelay();
+        const int nudgedMismatches = mismatches(nudged);
+        burst(nudged, start);
+        const int restoredMismatches = mismatches(start);
+        // Two IPR messages take 6.4 ms at 31.25 kbps; allow 4 ms more for the firmware's scan.
+        const double extraMs = (burstDelay - quietDelay) * 1000.0 / 48000.0;
+        std::printf("[INFO] Note delay %d samples with nothing queued, %d after %d PG-300 edits (%.1f ms more); last-value mismatches %d and %d\n",
+                    quietDelay, burstDelay, 2 * aj2::kToneParamCount, extraMs, nudgedMismatches, restoredMismatches);
+        check(quietDelay >= 0 && burstDelay >= 0 && extraMs <= 10.4, "With a ROM, queued PG-300 edits delay a note by at most two IPR messages");
+        check(nudgedMismatches == 0 && restoredMismatches == 0, "With a ROM, the firmware ends on the last value of each queued PG-300 edit");
+    }
+
     // 8) ProcessBlock try_to_lock miss clears midiMessages
     {
         juce::AudioBuffer<float> buf(2, 128);

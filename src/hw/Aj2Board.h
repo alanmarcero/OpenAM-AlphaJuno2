@@ -65,6 +65,7 @@ public:
     void keyscanEvent(int midiNote, int velocity) noexcept; // vel 0 = note off
     void sendMidiByte(uint8_t byte) noexcept;
     void sendMidiMessage(const uint8_t* data, size_t len) noexcept;
+    int midiInQueued() const noexcept { return cpu_.uartRxQueued(); }
     void setPitchBend(float bipolar) noexcept;   // -1..+1
     void setModWheel(float norm01) noexcept;     // 0..1
     void setAftertouch(float norm01) noexcept;   // 0..1

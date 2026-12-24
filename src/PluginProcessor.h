@@ -221,6 +221,8 @@ private:
     void applyToneToActiveEngineLocked(const aj2::Tone& tone);
     void setActiveBankMetaLocked(const char* bankId, const char* bankName, int slotIdx, const char* customUri = nullptr) noexcept;
     void syncLastToneUiLocked(const aj2::Tone& tone) noexcept;
+    void queueRomParamLocked(uint8_t param, uint8_t sysexValue) noexcept;
+    void feedRomParamsLocked(int maxQueuedBytes);
     void applyStandalonePanelButtonLocked(aj2::Button btn, bool down);
     void sendMidiToActiveEngineLocked(const juce::MidiMessage& msg, const suite::RtSettings& rt);
     void emitMidiClockIfNeededLocked(int numSamples, double bpm, bool playing, bool forwardClock);
@@ -322,6 +324,13 @@ private:
     uint8_t prevRomPatchCode_ = 0xFF;
     bool prevRomCart_ = false;
     std::array<uint8_t, aj2::kToneParamCount> prevRomParams_{};
+    // With a ROM, tone edits wait here in first-edit order, one entry per parameter, for the 31.25 kbps MIDI link.
+    // A new edit of a waiting parameter replaces its value.
+    std::array<uint8_t, aj2::kToneParamCount> romParamOrder_{};
+    std::array<uint8_t, aj2::kToneParamCount> romParamValue_{};
+    std::array<bool, aj2::kToneParamCount> romParamWaiting_{};
+    int romParamHead_ = 0;
+    int romParamCount_ = 0;
 
     std::atomic<bool> patchDirty_{ false };
     std::atomic<int> savedEditorW_{ 0 };

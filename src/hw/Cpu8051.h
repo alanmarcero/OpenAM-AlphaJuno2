@@ -44,6 +44,7 @@ public:
 
     // Enqueue a byte arriving on RXD (shifted in at UART baud rate)
     void feedUartRx(uint8_t byte);
+    int uartRxQueued() const noexcept { return (rxHead_ - rxTail_) & kRxFifoMask; }
 
     // Deliver a byte that has already been baud-timed by a connected transmitter (e.g. Master TXD -> Slave RXD).
     // Latches directly into SBUF/RI if RI==0, else queues in FIFO to deliver as soon as RI clears (discarded if REN==0).
