@@ -305,6 +305,56 @@ int main() {
         }
     }
 
+    {
+        // Each ENV stage must reach its level, also at its longest time. At DCO ENV 127, one unit of
+        // level is 32 semitones, so the pitch against an instant envelope gives the level error.
+        auto startNote = [](aj2::Aj2StandaloneEngine& eng, uint8_t t1, uint8_t l1, uint8_t t2, uint8_t l2,
+                            uint8_t t3, uint8_t l3, uint8_t t4) {
+            eng.setSampleRate(48000.0);
+            eng.setParamSysex(aj2::kDcoLfo, 0);
+            eng.setParamSysex(aj2::kDcoEnv, 127);
+            eng.setParamSysex(aj2::kDcoEnvMode, 0);
+            eng.setParamSysex(aj2::kEnvKeyFollow, 0);
+            eng.setParamSysex(aj2::kEnvT1, t1);
+            eng.setParamSysex(aj2::kEnvL1, l1);
+            eng.setParamSysex(aj2::kEnvT2, t2);
+            eng.setParamSysex(aj2::kEnvL2, l2);
+            eng.setParamSysex(aj2::kEnvT3, t3);
+            eng.setParamSysex(aj2::kEnvL3, l3);
+            eng.setParamSysex(aj2::kEnvT4, t4);
+            eng.noteOn(60, 100);
+        };
+
+        float l, r;
+        struct EnvCase { const char* stage; uint8_t t1, l1, t2, l2, t3, l3; double secs; };
+        // T3 82 and T3 103 are the shortest times at which a float Decay2 did not reach these levels.
+        constexpr EnvCase kCases[] = {
+            { "Attack T1 127 to L1 127", 127, 127, 0, 127, 0, 127, 35.0 },
+            { "Decay1 T2 127 to L2 64", 0, 127, 127, 64, 0, 64, 20.0 },
+            { "Decay2 T3 127 to L3 64", 0, 127, 0, 127, 127, 64, 200.0 },
+            { "Decay2 T3 82 to L3 127", 0, 0, 0, 0, 82, 127, 15.0 },
+            { "Decay2 T3 103 to L3 16", 0, 127, 0, 127, 103, 16, 50.0 },
+        };
+        for (const auto& c : kCases) {
+            aj2::Aj2StandaloneEngine eng, ref;
+            startNote(eng, c.t1, c.l1, c.t2, c.l2, c.t3, c.l3, 0);
+            startNote(ref, 0, c.l1, 0, c.l2, 0, c.l3, 0);
+            for (int i = 0; i < static_cast<int>(c.secs * 48000.0); ++i) eng.renderSample(l, r);
+            for (int i = 0; i < 48000; ++i) ref.renderSample(l, r);
+            const double levelError = 12.0 / 32.0 * std::log2(static_cast<double>(eng.analog().voiceTelemetry(0).freqHz)
+                                                              / ref.analog().voiceTelemetry(0).freqHz);
+            std::printf("[INFO] ENV %s: level error %+.3g after %.0f s\n", c.stage, levelError, c.secs);
+            check(std::abs(levelError) <= 1e-4, std::string("ENV ") + c.stage + " ends within 1e-4 of its level");
+        }
+
+        aj2::Aj2StandaloneEngine eng;
+        startNote(eng, 0, 127, 0, 127, 0, 127, 127);
+        for (int i = 0; i < 48000; ++i) eng.renderSample(l, r);
+        eng.noteOff(60);
+        for (int i = 0; i < 260 * 48000; ++i) eng.renderSample(l, r);
+        check(eng.activeVoiceCount() == 0, "ENV T4 127 release ends the voice");
+    }
+
     // Smooth 10 ms RMS release tail in both ENV (mode 0) and GATE (mode 1) VCA modes
     {
         int mode = 0;

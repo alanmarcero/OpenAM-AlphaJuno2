@@ -80,7 +80,7 @@ private:
         bool gate = false;
         bool heldByPedal = false;
         EnvStage stage = EnvStage::Idle;
-        float envLevel = 0.0f;
+        double envLevel = 0.0;  // Double: in float, Decay2 stops before L3 at long T3
         float gateLevel = 0.0f;
         uint64_t age = 0;
     };

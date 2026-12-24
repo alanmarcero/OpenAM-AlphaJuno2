@@ -356,12 +356,12 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
 
         const double kybdMul = std::pow(0.5, envKybd * std::max(0.0, static_cast<double>(v.note - 36) / 36.0));
         if (v.stage == EnvStage::Attack) {
-            const float step = static_cast<float>(dtSec / envTimeSec(t1v, 0.004, kybdMul));
+            const double step = dtSec / envTimeSec(t1v, 0.004, kybdMul);
             v.envLevel += (l1 >= v.envLevel) ? std::min(step, l1 - v.envLevel) : -std::min(step, v.envLevel - l1);
             if (std::abs(v.envLevel - l1) <= 1e-4f) v.stage = EnvStage::Decay1;
         }
         if (v.stage == EnvStage::Decay1) {
-            const float step = static_cast<float>(dtSec / envTimeSec(t2v, 0.004, kybdMul));
+            const double step = dtSec / envTimeSec(t2v, 0.004, kybdMul);
             v.envLevel += (l2 >= v.envLevel) ? std::min(step, l2 - v.envLevel) : -std::min(step, v.envLevel - l2);
             if (std::abs(v.envLevel - l2) <= 1e-4f) v.stage = EnvStage::Decay2;
         }
