@@ -144,7 +144,7 @@ Pg300Panel::Pg300Panel(OpenAlphaJuno2Processor& proc, const Aj2Look& look)
     setSlot(aj2::kVcaEnvMode,  84.0f, 380.0f, 470.0f, "ENV", "MODE");
     setSlot(aj2::kVcaAfter,   116.0f, 380.0f, 470.0f, "AFTER", "", true);
 
-    setSlot(aj2::kChorusOn,   165.0f, 380.0f, 470.0f, "ON/", "OFF");
+    setSlot(aj2::kChorusOn,   165.0f, 380.0f, 470.0f, "");
     setSlot(aj2::kChorusRate, 192.0f, 380.0f, 470.0f, "RATE", "", true);
 
     setSlot(aj2::kEnvT1,       233.0f, 380.0f, 470.0f, "T1", "", true);
