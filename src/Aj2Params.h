@@ -165,7 +165,7 @@ inline std::string formatParamValue(int idx, int uiVal) {
     if (idx == kDcoPulse && v == 3)
         return "3 (PWM)";
     if (idx == kHpfFreq) {
-        static constexpr const char* kHpf[4] = { "0 (BASS)", "1 (FLAT)", "2 (226Hz)", "3 (720Hz)" };
+        static constexpr const char* kHpf[4] = { "0 (BASS)", "1 (FLAT)", "2 (236Hz)", "3 (754Hz)" };
         return kHpf[v & 3];
     }
     if (idx == kBenderRange)

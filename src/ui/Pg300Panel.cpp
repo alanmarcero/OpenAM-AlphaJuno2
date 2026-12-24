@@ -595,7 +595,7 @@ void Pg300Panel::paintScope(juce::Graphics& g, juce::Rectangle<float> r) const {
     g.setColour(Palette::kLcdElCenter);
     g.strokePath(trace, juce::PathStrokeType(1.4f));
 
-    static constexpr const char* kHpf[4] = { "BASS+", "FLAT", "226Hz", "720Hz" };
+    static constexpr const char* kHpf[4] = { "BASS+", "FLAT", "236Hz", "754Hz" };
     const juce::String status = juce::String::formatted("HPF: %s   CHORUS: %s   RATE: %d",
         kHpf[lastSnap_.hpfStep & 3], lastSnap_.chorusOn ? "ON" : "OFF", lastSnap_.toneSysex[aj2::kChorusRate]);
     g.setColour(Palette::kTopBarMuted);

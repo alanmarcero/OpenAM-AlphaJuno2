@@ -12,7 +12,7 @@ namespace aj2 {
 //   - MB87123 (IC5) 6-voice DCO (Pulse 0..3, Saw 0..5, Sub 0..5, Noise 0..3, 4 octave ranges)
 //   - 12-bit DAC + 2x NJU7302 16-channel S&H (mux = DPL>>4, val12 = ((DPL&0xF)<<8) | A)
 //   - 6x IR3R05 24 dB/oct 4-pole ZDF OTA VCF + VCA
-//   - Global post-sum 4-step HPF (IC2 4052 + IC3 4570: bass boost, flat, 226 Hz, 720 Hz)
+//   - Global post-sum 4-step HPF (IC2 4052 + IC3 4570: bass boost, flat, 236 Hz, 754 Hz)
 //   - Dual MN3009 + MN3101 stereo BBD chorus with VCA-based companding
 class Aj2Analog {
 public:
