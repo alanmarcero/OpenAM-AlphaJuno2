@@ -111,7 +111,7 @@ constexpr std::array<ParamSpec, kToneParamCount> kParamSpecs {{
     { 32, "p32_env_t4",        "T4",         "ENV T4  ", "ENV",   127, 127, false, false, 40 },
     { 33, "p33_env_key_foll",  "KEY FOLL",   "ENV KYBD", "ENV",    15, 120, true,  false, 1 },
     { 34, "p34_chorus_rate",   "RATE",       "CRS RATE", "CHORUS",127, 127, false, false, 80 },
-    { 35, "p35_bender_range",  "BENDER",     "DCO BEND", "BENDER", 12,  12, false, false, 2 },
+    { 35, "p35_bender_range",  "RANGE",      "DCO BEND", "BENDER", 12,  12, false, false, 2 },
 }};
 
 inline uint8_t uiToSysexValue(int idx, int uiVal) noexcept {

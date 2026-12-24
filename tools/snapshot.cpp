@@ -403,6 +403,13 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     }
 #endif
 
+    // 7g) The bender range parameter has a host name that says what it is
+    {
+        const auto name = proc.apvts.getParameter("p35_bender_range")->getName(64);
+        std::printf("[INFO] p35_bender_range host name: %s\n", name.toRawUTF8());
+        check(name == "BENDER RANGE", "p35_bender_range is named BENDER RANGE");
+    }
+
     // 7i) With a ROM, the bank selector names the group that plays
     if (proc.getUiSnapshot().romLoaded) {
         juce::AudioBuffer<float> buf(2, 256);
