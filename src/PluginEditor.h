@@ -189,6 +189,7 @@ private:
     std::unique_ptr<suite::PatchBrowserComponent> patchBrowser_;
     std::unique_ptr<suite::ExtendedSettingsDialog> settingsDialog_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
+    juce::TooltipWindow tooltipWindow_{ this };
 
     // Cached SoftwareImageType chassis bake + dual-Kawase emissive lit backdrop
     juce::Image staticBg_;
