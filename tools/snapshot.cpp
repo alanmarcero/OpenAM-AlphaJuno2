@@ -364,6 +364,15 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
               "SoftClip leaves a -6 dBFS sine unchanged and holds +6 dBFS at the ceiling");
     }
 
+    // 7f) Crash recovery checks the settings file that the Standalone app writes
+#if JUCE_MAC
+    {
+        const suite::LastSessionState sessionProbe{ proc, "OpenAM-AlphaJuno2" };
+        check(sessionProbe.standaloneSettingsFile() == juce::File("~/Library/Application Support/OpenAM-AlphaJuno2.settings"),
+              "LastSessionState checks the settings file that the Standalone app writes");
+    }
+#endif
+
     // 7i) With a ROM, the bank selector names the group that plays
     if (proc.getUiSnapshot().romLoaded) {
         juce::AudioBuffer<float> buf(2, 256);
