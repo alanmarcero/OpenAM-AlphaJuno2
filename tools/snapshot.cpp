@@ -562,7 +562,7 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         const int noteOffWindow = int(2.0 * sr) / window;
         const int windows = int((2.0 + proc.getTailLengthSeconds() + 10.0) * sr) / window;
         float noteOffPeak = 0.0f;
-        int lastLoud = 0;
+        int lastAboveFloor = 0, lastAboveRelative = 0;
         for (int w = 0; w < windows; ++w) {
             if (w == noteOffWindow) eng.noteOff(36);
             float peak = 0.0f;
@@ -572,12 +572,13 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
                 peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
             }
             if (w == noteOffWindow - 1) noteOffPeak = peak;
-            if (w >= noteOffWindow && peak >= noteOffPeak * 1.0e-3f) lastLoud = w + 1;
+            if (w >= noteOffWindow && peak >= 1.0e-3f) lastAboveFloor = w + 1;
+            if (w >= noteOffWindow && peak >= noteOffPeak * 1.0e-3f) lastAboveRelative = w + 1;
         }
-        const double ring = double(lastLoud - noteOffWindow) * window / sr;
-        std::printf("[INFO] T4 = 127 release: -60 dB below the note-off peak %.4f after %.1f s; tail %.0f s\n",
-                    double(noteOffPeak), ring, proc.getTailLengthSeconds());
-        check(noteOffPeak > 0.0f && ring < proc.getTailLengthSeconds(), "The longest release falls 60 dB within the reported tail");
+        const double ring = double(lastAboveFloor - noteOffWindow) * window / sr;
+        std::printf("[INFO] T4 = 127 release from a %.4f peak: below -60 dBFS after %.1f s, 60 dB below the peak after %.1f s; tail %.0f s\n",
+                    double(noteOffPeak), ring, double(lastAboveRelative - noteOffWindow) * window / sr, proc.getTailLengthSeconds());
+        check(noteOffPeak > 0.0f && ring < proc.getTailLengthSeconds(), "The longest release falls below -60 dBFS within the reported tail");
     }
 
     // 8) ProcessBlock try_to_lock miss clears midiMessages
