@@ -1,0 +1,24 @@
+# OpenAM-AlphaJuno2 changes
+
+## 0.1.3
+- Without a ROM, ENV T3 and T4 take as long as on the v2.5U firmware. At T3 = 64 and 96 the level falls halfway in 255 ms and 2.0 s (firmware 260 ms and 2.2 s); it took 125 ms and 979 ms.
+- Without a ROM, the ENV T4 release ends at the v2.5U firmware's time: at T4 = 127 the output falls 60 dB in 40 s, against 39 s on the firmware.
+- Without a ROM, a long ENV T3 reaches L3. At T3 = 127 the held level stopped short, 6 cents sharp at DCO ENV 127 and 26 cents high in cutoff at VCF ENV 127.
+- The plugin reports a 150 s tail, which covers the longest ENV T4 release with and without a ROM (it reported 4 s), so offline bounces keep the whole release.
+- With a ROM, the bank selector reads "Factory Preset (P11-P88)" while a preset plays. It read "M-64C Cartridge".
+- With a ROM, a burst of PG-300 or automation edits delays a note by at most two edit messages. Each parameter waits as one entry with its latest value; 72 edits held a note back 229 ms.
+- The bender range parameter reads BENDER RANGE in the host and in the PG-300 hover readout, not BENDER BENDER.
+- The VCF ENV MODE switch on the PG-300 panel marks its bottom position "dyn" (velocity only), as the hardware panel does. It showed the inverted envelope mark.
+- The HPF steps read 236Hz and 754Hz, the cutoffs the engine uses. They read 226Hz and 720Hz.
+- The CHORUS switch shows only its ON and OFF marks, without the extra "ON/ OFF" label above it.
+- A right-click or Alt-click that moves no longer fires the top bar and PG-300 panel buttons, and a right-click on PORTA opens Lock Param, CC Assignment and Value.
+- The ANALOG menu has a Lock / CC / Value item for the unison model, body and vintage parameters.
+- Tooltips show for the top bar, the PG-300 rear panel buttons and the patch browser. No tooltip appeared before.
+- The SoftClip safety limiter passes audio below 0.70 x the ceiling unchanged.
+- Portamento and Analog Unison load from a saved state as on or off. A raw host value such as 0.6 stayed in place.
+- Tones 401, 696 and 697 in the bundled collection bank have new names: "Minie", "Bass Mini" and "Huss Mini".
+- Extended Settings hides the controls that OpenAM-AlphaJuno2 does not use.
+- The Settings Guide matches OpenAM-AlphaJuno2: one PG-300 button, no EDIT MAP outside the dialog, and the 16 KB EPROM that drag and drop loads as the ROM.
+- In the Standalone app, Rec WAV records the output and the metronome clicks. Rec WAV wrote a file with no audio, and the metronome was silent.
+- Standalone crash recovery reads the settings file the app writes.
+- pluginval, auval and the VST3 test host no longer write the last-session file.
