@@ -47,9 +47,17 @@ private:
     public:
         explicit SafeHwButton(const juce::String& btnText) : juce::TextButton(btnText) {}
         std::function<void(juce::Graphics&, juce::Rectangle<float>, bool, bool)> onCustomPaint;
+        std::function<void(const juce::MouseEvent&)> onMenu;
         void mouseDown(const juce::MouseEvent& e) override {
-            if (isMenuTrigger(e)) return;
+            if (isMenuTrigger(e)) {
+                if (onMenu) onMenu(e);
+                return;
+            }
             juce::TextButton::mouseDown(e);
+        }
+        void mouseDrag(const juce::MouseEvent& e) override {
+            if (isMenuTrigger(e)) return;
+            juce::TextButton::mouseDrag(e);
         }
         void paintButton(juce::Graphics& g, bool over, bool down) override {
             if (onCustomPaint) {

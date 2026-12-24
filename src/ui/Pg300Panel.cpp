@@ -84,6 +84,9 @@ Pg300Panel::Pg300Panel(OpenAlphaJuno2Processor& proc, const Aj2Look& look)
         }
         proc_.setPortamentoOn(!lastSnap_.portaOn);
     };
+    portaBtn_.onMenu = [this](const juce::MouseEvent& e) {
+        if (onParamContextMenu) onParamContextMenu("porta_on", portaBtn_, e);
+    };
     styleBayBtn(initBtn_, "Initialize edit buffer to a clean sawtooth tone");
     initBtn_.onClick = [this]() { proc_.initPatch(); };
 
