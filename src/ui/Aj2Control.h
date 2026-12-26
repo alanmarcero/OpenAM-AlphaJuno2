@@ -145,7 +145,8 @@ public:
         commitNorm(dragAccumNorm_);
     }
 
-    void mouseUp(const juce::MouseEvent&) override {
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (e.mods.isRightButtonDown() && !e.mods.isLeftButtonDown()) return;
         if (!dragging_ && !gestureActive_) return;
         dragging_ = false;
         endGestureIfNeeded();
@@ -154,10 +155,11 @@ public:
 
     void mouseDoubleClick(const juce::MouseEvent& e) override {
         if (isMenuTrigger(e)) return;
-        if (std::abs(normVal_ - defaultNorm_) < 1e-5f) return;
         beginGestureIfNeeded();
-        commitNorm(defaultNorm_);
+        normVal_ = std::clamp(defaultNorm_, 0.0f, 1.0f);
+        if (onValueChanged) onValueChanged(paramId_, normVal_);
         endGestureIfNeeded();
+        repaint();
     }
 
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override {

@@ -705,8 +705,25 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     const auto c4 = kb.keyBoundsForNote(60).getCentre();
     kb.mouseDown(makeMouse(kb, c4, juce::ModifierKeys::leftButtonModifier));
     check(kb.heldMouseNote() == 60, "Keybed triggers C4 on click");
+    kb.mouseUp(makeMouse(kb, c4, juce::ModifierKeys::rightButtonModifier));
+    check(kb.heldMouseNote() == 60, "Wave 2: Secondary right-button mouseUp preserves active left-button keybed note");
     kb.mouseDrag(makeMouse(kb, { -20.0f, -20.0f }, juce::ModifierKeys::leftButtonModifier));
     check(kb.heldMouseNote() == -1, "Keybed releases note on off-keybed drag");
+    if (auto* volCtrl = ed->volumeSlider()) {
+        if (auto* mvP = proc.apvts.getParameter("master_volume")) {
+            mvP->setValueNotifyingHost(mvP->getDefaultValue());
+            const float defRaw = mvP->convertFrom0to1(mvP->getDefaultValue());
+            proc.midiCc().assignCc("master_volume", 89);
+            proc.midiCc().applyCc(89, 127);
+            const bool overrode = std::abs(proc.midiCc().valueFor("master_volume") - defRaw) > 0.1f;
+            volCtrl->setNormValueFromHost(mvP->getDefaultValue());
+            const auto vc = volCtrl->getLocalBounds().getCentre().toFloat();
+            volCtrl->mouseDoubleClick(makeMouse(*volCtrl, vc, juce::ModifierKeys::leftButtonModifier));
+            check(overrode && std::abs(proc.midiCc().valueFor("master_volume") - defRaw) < 0.01f,
+                  "Wave 2: Double-click clears active MIDI CC override even when host param equals default");
+            proc.midiCc().assignCc("master_volume", -1);
+        }
+    }
     ed->syncQwertyKeys([](int c) { return c == 'Q'; }, juce::ModifierKeys::commandModifier, true);
     {
         juce::AudioBuffer<float> buf(2, 64);

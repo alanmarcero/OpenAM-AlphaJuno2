@@ -706,7 +706,8 @@ void OpenAlphaJuno2Editor::stageMouseDown(const juce::MouseEvent& e) {
     }
 }
 
-void OpenAlphaJuno2Editor::stageMouseUp(const juce::MouseEvent&) {
+void OpenAlphaJuno2Editor::stageMouseUp(const juce::MouseEvent& e) {
+    if (e.mods.isRightButtonDown() && !e.mods.isLeftButtonDown()) return;
     if (pressedBtnIdx_ < 0) return;
     const int idx = pressedBtnIdx_;
     pressedBtnIdx_ = -1;
@@ -871,7 +872,9 @@ void OpenAlphaJuno2Editor::syncQwertyKeys(const std::function<bool(int)>& isKeyD
                                           bool forceEnable) {
     const bool enabled = forceEnable || proc_.getExtendedSettings().qwertyCaptureEnabled
         || proc_.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
-    const bool editorFocused = dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
+    const bool editorFocused = juce::Component::getCurrentlyModalComponent() != nullptr
+        || dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr
+        || isBrowserOverlayOpen() || isSettingsOverlayOpen();
     const bool blocked = !enabled || editorFocused || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown();
 
     if (blocked) {
@@ -892,14 +895,23 @@ void OpenAlphaJuno2Editor::syncQwertyKeys(const std::function<bool(int)>& isKeyD
 }
 
 bool OpenAlphaJuno2Editor::keyPressed(const juce::KeyPress& key) {
+    if (juce::Component::getCurrentlyModalComponent() != nullptr) return false;
     if (key == juce::KeyPress::escapeKey) {
+        ++auditionGen_;
+        if (auditionActive_) {
+            auditionActive_ = false;
+            proc_.triggerAuditionChord(false);
+        }
+        releaseAllPerformanceInputs();
         if (isSettingsOverlayOpen()) { toggleSettingsOverlay(false); return true; }
         if (isBrowserOverlayOpen()) { toggleBrowserOverlay(false); return true; }
-        releaseAllPerformanceInputs();
         proc_.allNotesOff();
         return true;
     }
-    if (key.getModifiers().isCommandDown() && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z')) {
+    const bool textFocused = dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
+    if (key.getModifiers().isCommandDown() && !textFocused
+        && !isBrowserOverlayOpen() && !isSettingsOverlayOpen()
+        && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z')) {
         if (key.getModifiers().isShiftDown()) { proc_.performRedo(); return true; }
         proc_.performUndo();
         return true;
@@ -946,7 +958,14 @@ void OpenAlphaJuno2Editor::filesDropped(const juce::StringArray& files, int, int
 
 void OpenAlphaJuno2Editor::toggleBrowserOverlay(bool show) {
     if (!show) {
+        ++auditionGen_;
+        if (auditionActive_) {
+            auditionActive_ = false;
+            proc_.triggerAuditionChord(false);
+        }
+        releaseAllPerformanceInputs();
         if (patchBrowser_ != nullptr) patchBrowser_->setVisible(false);
+        repaint();
         return;
     }
     toggleSettingsOverlay(false);
@@ -981,7 +1000,15 @@ void OpenAlphaJuno2Editor::toggleBrowserOverlay(bool show) {
         cb.onDuplicateUserBank = [this](const juce::String& id) { proc_.duplicateUserPatchBank(id); populateBankSelector(); };
         cb.onDeleteUserBank = [this](const juce::String& id) { proc_.deleteUserPatchBank(id); populateBankSelector(); };
         cb.onRescan = [this]() { proc_.rebuildPatchManagerBanks(); populateBankSelector(); };
-        cb.onClose = [this]() { repaint(); };
+        cb.onStopAudition = [this]() {
+            ++auditionGen_;
+            if (auditionActive_) {
+                auditionActive_ = false;
+                proc_.triggerAuditionChord(false);
+            }
+            releaseAllPerformanceInputs();
+        };
+        cb.onClose = [this]() { toggleBrowserOverlay(false); };
         patchBrowser_ = std::make_unique<suite::PatchBrowserComponent>(proc_.patchManager(), std::move(cb));
         patchBrowser_->setLookAndFeel(&look_);
         patchBrowser_->setTheme(suite::ToolbarTheme::forTheme(suite::UiTheme::DarkGraphite, aj2_ui::Palette::kRuleCyan));

@@ -209,7 +209,8 @@ void KeyboardView::mouseDrag(const juce::MouseEvent& e) {
     }
 }
 
-void KeyboardView::mouseUp(const juce::MouseEvent&) {
+void KeyboardView::mouseUp(const juce::MouseEvent& e) {
+    if (e.mods.isRightButtonDown() && !e.mods.isLeftButtonDown()) return;
     releaseMouseNote();
 }
 

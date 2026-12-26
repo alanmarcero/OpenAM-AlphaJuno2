@@ -105,7 +105,8 @@ void Aj2AlphaDial::mouseDrag(const juce::MouseEvent& e) {
     }
 }
 
-void Aj2AlphaDial::mouseUp(const juce::MouseEvent&) {
+void Aj2AlphaDial::mouseUp(const juce::MouseEvent& e) {
+    if (e.mods.isRightButtonDown() && !e.mods.isLeftButtonDown()) return;
     if (!dragging_) return;
     dragging_ = false;
     repaint();

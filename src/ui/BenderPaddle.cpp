@@ -266,7 +266,8 @@ void PerformanceWheelBay::mouseDrag(const juce::MouseEvent& e) {
     }
 }
 
-void PerformanceWheelBay::mouseUp(const juce::MouseEvent&) {
+void PerformanceWheelBay::mouseUp(const juce::MouseEvent& e) {
+    if (e.mods.isRightButtonDown() && !e.mods.isLeftButtonDown()) return;
     if (dragTarget_ == DragTarget::PitchWheel || dragTarget_ == DragTarget::ClassicBender) {
         releasePitchSpring();
         return;
