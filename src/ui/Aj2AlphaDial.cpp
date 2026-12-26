@@ -8,6 +8,7 @@ namespace aj2_ui {
 
 Aj2AlphaDial::Aj2AlphaDial() {
     setTitle("Alpha Dial");
+    setTooltip("Alpha Dial — Drag vertically or scroll wheel to step parameters and values (Shift for fine steps)");
     setRepaintsOnMouseActivity(false);
 }
 

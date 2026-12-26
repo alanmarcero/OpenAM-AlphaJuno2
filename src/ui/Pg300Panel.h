@@ -50,15 +50,26 @@ private:
         std::function<void(const juce::MouseEvent&)> onMenu;
         void mouseDown(const juce::MouseEvent& e) override {
             if (isMenuTrigger(e)) {
+                menuGesture_ = true;
                 if (onMenu) onMenu(e);
                 return;
             }
+            menuGesture_ = false;
             juce::TextButton::mouseDown(e);
         }
         void mouseDrag(const juce::MouseEvent& e) override {
-            if (isMenuTrigger(e)) return;
+            if (menuGesture_ || isMenuTrigger(e)) return;
             juce::TextButton::mouseDrag(e);
         }
+        void mouseUp(const juce::MouseEvent& e) override {
+            if (menuGesture_ || isMenuTrigger(e)) {
+                menuGesture_ = false;
+                setState(juce::Button::buttonNormal);
+                return;
+            }
+            juce::TextButton::mouseUp(e);
+        }
+        bool menuGesture_ = false;
         void paintButton(juce::Graphics& g, bool over, bool down) override {
             if (onCustomPaint) {
                 onCustomPaint(g, getLocalBounds().toFloat(), over, down);

@@ -98,21 +98,32 @@ private:
         Chevron chevron = Chevron::None;
         std::function<void(const juce::MouseWheelDetails&)> onWheel;
         void mouseDown(const juce::MouseEvent& e) override {
-            if (aj2_ui::isMenuTrigger(e)) return;
+            menuGesture_ = aj2_ui::isMenuTrigger(e);
+            if (menuGesture_) return;
             juce::TextButton::mouseDown(e);
         }
         void mouseDrag(const juce::MouseEvent& e) override {
-            if (aj2_ui::isMenuTrigger(e)) return;
+            if (menuGesture_ || aj2_ui::isMenuTrigger(e)) return;
             juce::TextButton::mouseDrag(e);
+        }
+        void mouseUp(const juce::MouseEvent& e) override {
+            if (menuGesture_ || aj2_ui::isMenuTrigger(e)) {
+                menuGesture_ = false;
+                setState(juce::Button::buttonNormal);
+                return;
+            }
+            juce::TextButton::mouseUp(e);
         }
         void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override {
             if (onWheel && w.deltaY != 0.0f) { onWheel(w); return; }
             juce::TextButton::mouseWheelMove(e, w);
         }
         void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+        bool menuGesture_ = false;
     };
 
-    class Stage final : public juce::Component {
+    class Stage final : public juce::Component,
+                        public juce::SettableTooltipClient {
     public:
         explicit Stage(OpenAlphaJuno2Editor& owner) : owner_(owner) { setOpaque(true); }
         void paint(juce::Graphics& g) override { owner_.paintStage(g); }
@@ -189,7 +200,7 @@ private:
     std::unique_ptr<suite::PatchBrowserComponent> patchBrowser_;
     std::unique_ptr<suite::ExtendedSettingsDialog> settingsDialog_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
-    juce::TooltipWindow tooltipWindow_{ this };
+    std::unique_ptr<juce::TooltipWindow> tooltipWindow_;
 
     // Cached SoftwareImageType chassis bake + dual-Kawase emissive lit backdrop
     juce::Image staticBg_;

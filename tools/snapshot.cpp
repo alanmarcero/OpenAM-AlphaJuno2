@@ -338,10 +338,11 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         collect(*ed);
         ed->toggleSettingsOverlay(false);
         juce::StringArray shown;
-        for (const auto* t : { "Turbo Serial Link (vs 31.25 kbps UART)", "Velocity Curve:", "Aftertouch Curve:", "Show Tooltips" })
+        for (const auto* t : { "Turbo Serial Link (vs 31.25 kbps UART)", "Velocity Curve:", "Aftertouch Curve:" })
             if (texts.contains(t)) shown.add(t);
         std::printf("[INFO] Extended Settings unread controls shown: %d (%s)\n", shown.size(), shown.joinIntoString(", ").toRawUTF8());
-        check(shown.isEmpty() && texts.contains("Scale Lock:"), "Extended Settings hides every control whose setting the plugin never reads");
+        check(shown.isEmpty() && texts.contains("Scale Lock:") && texts.contains("Show Tooltips"),
+              "Extended Settings hides unread controls and exposes Show Tooltips");
     }
 
     // 7c) SoftClip passes a -6 dBFS sine unchanged and holds +6 dBFS under the ceiling
@@ -581,13 +582,73 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         check(noteOffPeak > 0.0f && ring < proc.getTailLengthSeconds(), "The longest release falls below -60 dBFS within the reported tail");
     }
 
-    // 7m) The editor owns a TooltipWindow, without which JUCE shows no setTooltip text.
-    // TooltipWindow::getTipFor returns "" in this tool, because JUCE shows tips only in the active app.
+    // 7m) The editor owns one TooltipWindow when Show Tooltips is enabled, removes it when disabled,
+    // and sets descriptive tooltips across VOLUME, membrane pads, alpha dial, bender, MOD SENS, and PORTA TIME (AJ2-c12).
     {
-        int tooltipWindows = 0;
-        for (auto* child : ed->getChildren())
-            tooltipWindows += dynamic_cast<juce::TooltipWindow*>(child) != nullptr ? 1 : 0;
-        check(tooltipWindows == 1, "The editor owns one TooltipWindow, so control tooltips can show");
+        auto countTipWins = [&]() {
+            int n = 0;
+            for (auto* child : ed->getChildren())
+                n += dynamic_cast<juce::TooltipWindow*>(child) != nullptr ? 1 : 0;
+            return n;
+        };
+        check(countTipWins() == 1, "The editor owns one TooltipWindow, so control tooltips can show");
+
+        check(ed->volumeSlider() != nullptr && ed->volumeSlider()->getTooltip().isNotEmpty(),
+              "AJ2-c12: VOLUME slider exposes a non-empty hover tooltip");
+        check(ed->alphaDial().getTooltip().isNotEmpty(),
+              "AJ2-c12: Alpha Dial exposes a non-empty hover tooltip");
+        check(ed->wheelBay().getTooltip().isNotEmpty(),
+              "AJ2-c12: Bender / Wheel bay exposes a non-empty hover tooltip");
+        bool hasModSensTip = false, hasPortaTimeTip = false;
+        for (auto* c : ed->pg300Panel().allParamControls()) {
+            if (c->paramId() == "mod_sens" && c->getTooltip().isNotEmpty()) hasModSensTip = true;
+            if (c->paramId() == "porta_time" && c->getTooltip().isNotEmpty()) hasPortaTimeTip = true;
+        }
+        check(hasModSensTip && hasPortaTimeTip,
+              "AJ2-c12: MOD SENS and PORTA TIME expose non-empty hover tooltips");
+        if (!ed->panelButtons().empty()) {
+            juce::Component* stageComp = ed->alphaDial().getParentComponent();
+            const auto padPt = ed->panelButtons().front().rect.getCentre();
+            if (stageComp != nullptr)
+                stageComp->mouseMove(makeMouse(*stageComp, padPt, juce::ModifierKeys::noModifiers));
+            auto* tipClient = dynamic_cast<juce::TooltipClient*>(stageComp);
+            check(tipClient != nullptr && tipClient->getTooltip().isNotEmpty(),
+                  "AJ2-c12: Hovering a front-panel button sets a non-empty stage tooltip");
+        }
+
+        ed->toggleSettingsOverlay(true);
+        // Simulate toggling Show Tooltips off and back on via ExtendedSettings
+        for (auto* c1 : ed->getChildren()) {
+            if (auto* dlg = dynamic_cast<suite::ExtendedSettingsDialog*>(c1)) {
+                std::function<juce::ToggleButton*(juce::Component&)> findTipBtn = [&](juce::Component& comp) -> juce::ToggleButton* {
+                    if (auto* tb = dynamic_cast<juce::ToggleButton*>(&comp); tb != nullptr && tb->getButtonText() == "Show Tooltips")
+                        return tb;
+                    if (auto* tabs = dynamic_cast<juce::TabbedComponent*>(&comp)) {
+                        for (int ti = 0; ti < tabs->getNumTabs(); ++ti)
+                            if (auto* found = findTipBtn(*tabs->getTabContentComponent(ti)))
+                                return found;
+                    }
+                    for (auto* ch : comp.getChildren())
+                        if (auto* found = findTipBtn(*ch))
+                            return found;
+                    return nullptr;
+                };
+                if (auto* tb = findTipBtn(*dlg)) {
+                    tb->setToggleState(false, juce::sendNotificationSync);
+                    check(countTipWins() == 0, "Disabling Show Tooltips removes TooltipWindow");
+                    tb->setToggleState(true, juce::sendNotificationSync);
+                    check(countTipWins() == 1, "Re-enabling Show Tooltips restores TooltipWindow");
+                }
+            }
+        }
+        ed->toggleSettingsOverlay(false);
+
+        auto* mv = proc.apvts.getParameter("master_volume");
+        auto* rng = proc.apvts.getParameter("p06_dco_range");
+        check(mv != nullptr && std::abs(mv->convertFrom0to1(mv->getValueForText("100%")) - 1.0f) < 0.01f,
+              "ATC1-c11: master_volume parses formatted percentage text");
+        check(rng != nullptr && juce::roundToInt(rng->convertFrom0to1(rng->getValueForText("16'"))) == 2,
+              "ATC1-c11: p06_dco_range parses formatted '16\\'' text");
     }
 
     // 8) ProcessBlock try_to_lock miss clears midiMessages

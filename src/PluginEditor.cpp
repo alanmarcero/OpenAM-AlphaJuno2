@@ -83,6 +83,47 @@ void drawRuledHeading(juce::Graphics& g, float x0, float x1, float y, const juce
     g.drawText(label, cx - tw * 0.5f, y - 5.5f, tw, 11.0f, juce::Justification::centred, false);
 }
 
+juce::String tooltipForHardwareButton(aj2::Button b) {
+    using B = aj2::Button;
+    const uint8_t code = static_cast<uint8_t>(b);
+    if (code < 8)
+        return "Bank " + juce::String(static_cast<int>(code) + 1) + " — Select tone bank 1..8 within active group";
+    if (code < 16) {
+        const int num = static_cast<int>(code - 8) + 1;
+        static constexpr const char* kSub[8] = {
+            " (Data Transfer: Dump Bulk)",
+            " (Data Transfer: Load Bulk)",
+            " (Data Transfer: Save Cartridge)",
+            " (Data Transfer: Load Cartridge)",
+            "", "", "", ""
+        };
+        return "Tone Number " + juce::String(num) + kSub[num - 1] + " — Select tone 1..8 within current bank";
+    }
+    switch (b) {
+        case B::OctDown:        return "Octave Transpose Down (-1 Octave)";
+        case B::OctNormal:      return "Octave Transpose Normal";
+        case B::Portamento:     return "Portamento On / Off";
+        case B::ChordMemory:    return "Chord Memory On / Off";
+        case B::TuneFunc:       return "Tune / Function Menu (Master Tune, Mod Sens, Portamento, Preset Bend, Pedal Sw)";
+        case B::Midi:           return "MIDI Configuration Menu (Channel, Omni, Local, Controllers, Exclusive)";
+        case B::KeyTranspose:   return "Key Transpose — Hold and press a key (or tap to toggle)";
+        case B::DataTransfer:   return "Data Transfer Mode — Use Number 1..4 for Bulk SysEx or M-64C Cartridge transfer";
+        case B::ParamSelect:    return "Parameter Select — Step through all 36 tone parameters with the Alpha Dial";
+        case B::Value:          return "Value Edit — Adjust the selected parameter with the Alpha Dial";
+        case B::Name:           return "Tone Name Edit — Edit the 10-character tone name";
+        case B::Write:          return "Write Tone — Store edited tone into Memory (M11-M88) or M-64C Cartridge";
+        case B::ModRate:        return "Tone Modify: Modulation Rate";
+        case B::ModDepth:       return "Tone Modify: Modulation Depth";
+        case B::Brilliance:     return "Tone Modify: Filter Brilliance";
+        case B::EnvTime:        return "Tone Modify: Envelope Time";
+        case B::PresetGroup:    return "Preset Group (P-11 .. P-88 Factory Tones)";
+        case B::MemoryGroup:    return "Memory Group (M-11 .. M-88 Programmable Tones)";
+        case B::CartridgeGroup: return "Cartridge Group (C-11 .. C-88 M-64C Tones)";
+        case B::Count:          break;
+    }
+    return {};
+}
+
 } // namespace
 
 OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
@@ -96,6 +137,7 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     // Unified 34 px top studio utility bar controls
     bankBox_.setWantsKeyboardFocus(false);
     bankBox_.setTitle("Preset Bank Selector");
+    bankBox_.setTooltip("Select Active Tone Bank");
     bankBox_.onChange = [this]() {
         const int id = bankBox_.getSelectedId();
         if (id <= 0) return;
@@ -113,6 +155,8 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     };
     prevPatchBtn_.chevron = SafeTopButton::Chevron::Left;
     nextPatchBtn_.chevron = SafeTopButton::Chevron::Right;
+    prevPatchBtn_.setRepeatSpeed(320, 80);
+    nextPatchBtn_.setRepeatSpeed(320, 80);
     patchBannerBtn_.chevron = SafeTopButton::Chevron::Down;
     pg300ToggleBtn_.chevron = SafeTopButton::Chevron::Down;
     wireTop(prevPatchBtn_, "Previous patch", [this]() { proc_.stepPatch(-1); });
@@ -139,6 +183,7 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     ownedVolSlider_ = std::make_unique<aj2_ui::Aj2Control>(look_, "master_volume", "VOLUME",
                                                            aj2_ui::Aj2Control::Kind::FullSlider, 0.85f / 1.5f, 0);
     volSlider_ = ownedVolSlider_.get();
+    volSlider_->setTooltip("Master Output Volume (0%..150%) — Double-click to reset to 85%; right-click or Alt-click for Lock / CC / Value");
     volSlider_->setDotLeft(true);
     volSlider_->setTickCount(11);
     volSlider_->setSlotInsets(10.0f, 10.0f, 4.4f);
@@ -154,6 +199,8 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
     stage_.addAndMakeVisible(volSlider_);
 
     const auto initExt = proc_.getExtendedSettings();
+    if (initExt.tooltipsEnabled)
+        tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 500);
     wheelBay_.setClassicBenderMode(initExt.useClassicBender);
     dial_.setScrollWheelEnabled(initExt.scrollWheelEnabled);
     volSlider_->setScrollWheelEnabled(initExt.scrollWheelEnabled);
@@ -189,6 +236,9 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
         unisonStrip_.setTheme(ut);
         unisonStrip_.fontProvider = [this](float h, bool mono) {
             return mono ? look_.monoMedium(h) : look_.condensedBold(h).withExtraKerningFactor(0.04f);
+        };
+        unisonStrip_.ccAssignmentProvider = [this](const juce::String& id) {
+            return proc_.midiCc().assignment(id);
         };
         unisonStrip_.onParamContextMenu = [this](const juce::String& id, juce::Component& anchor, const juce::MouseEvent&) {
             showParamMenu({ id }, anchor);
@@ -335,7 +385,7 @@ void OpenAlphaJuno2Editor::layoutStageChildren() {
     place(saveSyxBtn_, 48, 12);
     place(abABtn_, 24, 2);
     place(abBBtn_, 24, 2);
-    place(abCopyBtn_, 34, 10);
+    place(abCopyBtn_, 42, 10);
     place(undoBtn_, 44, 3);
     place(redoBtn_, 44, 12);
 
@@ -547,23 +597,23 @@ void OpenAlphaJuno2Editor::paintFaceplateSilkscreen(juce::Graphics& g) const {
 
     // FILM SHEET B ruled headings (vermilion-red rules over GROUP, BANK, NUMBER).
     drawRuledHeading(g, 738.0f, 816.0f, 119.5f, "GROUP", kRuleRed, kRuleRed, hdrFont);
-    g.setColour(kSilverInk.withAlpha(0.86f));
-    g.setFont(look_.condensedBold(6.4f));
-    g.drawText("PRESET", 732.0f, 129.0f, 34.0f, 10.0f, juce::Justification::centred, false);
-    g.drawText("MEMORY", 760.0f, 129.0f, 34.0f, 10.0f, juce::Justification::centred, false);
-    g.drawText("CARTRIDGE", 785.0f, 129.0f, 40.0f, 10.0f, juce::Justification::centred, false);
+    g.setColour(kSilverInk.withAlpha(0.92f));
+    g.setFont(look_.condensedBold(7.0f));
+    g.drawText("PRESET", 731.0f, 128.5f, 36.0f, 11.0f, juce::Justification::centred, false);
+    g.drawText("MEMORY", 759.0f, 128.5f, 36.0f, 11.0f, juce::Justification::centred, false);
+    g.drawText("CARTRIDGE", 784.0f, 128.5f, 42.0f, 11.0f, juce::Justification::centred, false);
 
     drawRuledHeading(g, 830.0f, 1044.4f, 119.5f, "BANK", kRuleRed, kRuleRed, hdrFont);
     drawRuledHeading(g, 830.0f, 1044.4f, 161.5f, "NUMBER", kRuleRed, kRuleRed, hdrFont);
 
     // Cyan sub-labels below NUMBER 1..4 (DUMP/LOAD BULK, SAVE/LOAD CARTRIDGE).
-    g.setColour(kSilverInk.withAlpha(0.78f));
-    g.setFont(look_.condensedBold(6.0f));
-    g.drawText("DUMP", juce::Rectangle<float>{ 830.0f, 189.0f, 24.0f, 8.0f }, juce::Justification::centred, false);
-    g.drawText("LOAD", juce::Rectangle<float>{ 857.2f, 189.0f, 24.0f, 8.0f }, juce::Justification::centred, false);
-    g.drawText("SAVE", juce::Rectangle<float>{ 884.4f, 189.0f, 24.0f, 8.0f }, juce::Justification::centred, false);
-    g.drawText("LOAD", juce::Rectangle<float>{ 911.6f, 189.0f, 24.0f, 8.0f }, juce::Justification::centred, false);
-    const auto subFont = look_.condensedBold(6.2f).withExtraKerningFactor(0.05f);
+    g.setColour(kSilverInk.withAlpha(0.88f));
+    g.setFont(look_.condensedBold(6.8f));
+    g.drawText("DUMP", juce::Rectangle<float>{ 829.0f, 188.5f, 26.0f, 9.0f }, juce::Justification::centred, false);
+    g.drawText("LOAD", juce::Rectangle<float>{ 856.2f, 188.5f, 26.0f, 9.0f }, juce::Justification::centred, false);
+    g.drawText("SAVE", juce::Rectangle<float>{ 883.4f, 188.5f, 26.0f, 9.0f }, juce::Justification::centred, false);
+    g.drawText("LOAD", juce::Rectangle<float>{ 910.6f, 188.5f, 26.0f, 9.0f }, juce::Justification::centred, false);
+    const auto subFont = look_.condensedBold(6.9f).withExtraKerningFactor(0.05f);
     drawRuledHeading(g, 830.0f, 881.2f, 200.5f, "BULK", kRuleCyan, kRuleCyan, subFont);
     drawRuledHeading(g, 884.4f, 935.6f, 200.5f, "CARTRIDGE", kRuleCyan, kRuleCyan, subFont);
 
@@ -604,6 +654,7 @@ void OpenAlphaJuno2Editor::paintHardwareButtonsAndLeds(juce::Graphics& g) const 
 }
 
 void OpenAlphaJuno2Editor::paintStage(juce::Graphics& g) {
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     const double sf = g.getInternalContext().getPhysicalPixelScaleFactor();
     rebuildStaticBgIfNeeded(sf);
     rebuildLitBackdropIfNeeded(lastSnap_.leds);
@@ -671,6 +722,16 @@ void OpenAlphaJuno2Editor::stageMouseMove(const juce::MouseEvent& e) {
             break;
         }
     }
+    juce::String tip;
+    if (hit >= 0) {
+        tip = tooltipForHardwareButton(buttons_[static_cast<size_t>(hit)].button);
+    } else if (topMeterRect_.toFloat().contains(e.position)) {
+        tip = "Stereo Output Level Meter (L / R)";
+    } else if (statusPillRect_.toFloat().contains(e.position)) {
+        tip = lastSnap_.romLoaded ? "Engine Status: 8032 Hardware ROM Active" : "Engine Status: Zero-ROM Standalone Analog Engine";
+    }
+    if (stage_.getTooltip() != tip)
+        stage_.setTooltip(tip);
     if (hit != hoveredBtnIdx_) {
         hoveredBtnIdx_ = hit;
         stage_.repaint();
@@ -678,6 +739,7 @@ void OpenAlphaJuno2Editor::stageMouseMove(const juce::MouseEvent& e) {
 }
 
 void OpenAlphaJuno2Editor::stageMouseExit(const juce::MouseEvent&) {
+    stage_.setTooltip({});
     if (hoveredBtnIdx_ >= 0) {
         hoveredBtnIdx_ = -1;
         stage_.repaint();
@@ -715,8 +777,14 @@ void OpenAlphaJuno2Editor::syncUiFromSnapshot(const Aj2UiSnapshotPod& snap) {
     lcd_.setSnapshot(snap.lcd, (blinkTick_ & 16u) != 0u);
     keyboard_.setActiveNotes(snap.activeNotes);
     wheelBay_.setFromHost(snap.pitchBend, snap.modWheel);
-    if (volSlider_ != nullptr)
-        volSlider_->setNormValueFromHost(std::clamp(proc_.midiCc().valueFor("master_volume") / 1.5f, 0.0f, 1.0f));
+    if (volSlider_ != nullptr) {
+        const float mv = proc_.midiCc().valueFor("master_volume");
+        volSlider_->setNormValueFromHost(std::clamp(mv / 1.5f, 0.0f, 1.0f));
+        const int cc = proc_.midiCc().assignment("master_volume");
+        const juce::String ccTag = (cc >= 0) ? (" [CC " + juce::String(cc) + "]") : juce::String{};
+        volSlider_->setTooltip("Master Output Volume: " + juce::String(juce::roundToInt(mv * 100.0f)) + "%" + ccTag
+                               + " — Double-click to reset to 85%; right-click or Alt-click for Lock / CC / Value");
+    }
     unisonStrip_.syncFromProcessor();
     if (pg300Expanded_)
         pg300_.syncFromSnapshot(snap);
@@ -945,10 +1013,17 @@ void OpenAlphaJuno2Editor::toggleSettingsOverlay(bool show) {
         wheelBay_.setScrollWheelEnabled(next.scrollWheelEnabled);
         pg300_.setScrollWheelEnabled(next.scrollWheelEnabled);
         unisonStrip_.setScrollWheelEnabled(next.scrollWheelEnabled);
+        if (next.tooltipsEnabled && tooltipWindow_ == nullptr)
+            tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this, 500);
+        if (!next.tooltipsEnabled)
+            tooltipWindow_.reset();
     };
     cb.onSaveDefaults = [this]() { proc_.getExtendedSettings().saveDefaults("OpenAM-AlphaJuno2"); };
     cb.onSaveCcProfile = [this](const juce::File& f) { proc_.midiCc().saveProfile(f); };
-    cb.onLoadCcProfile = [this](const juce::File& f) { proc_.midiCc().loadProfile(f); };
+    cb.onLoadCcProfile = [this](const juce::File& f) {
+        if (proc_.midiCc().loadProfile(f) && settingsDialog_ != nullptr)
+            settingsDialog_->refreshCcSummary();
+    };
     cb.onClose = [this]() {
         juce::Component::SafePointer<OpenAlphaJuno2Editor> safe(this);
         juce::MessageManager::callAsync([safe]() {

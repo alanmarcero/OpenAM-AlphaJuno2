@@ -9,7 +9,8 @@ namespace aj2_ui {
 // 16x1 positive-mode LM16155B LCD with factory-fresh pale cyan-aqua ZnS:Cu EL backlight.
 // Drawn crisp at device resolution AFTER the dual-Kawase emissive halo.
 // Backlight stays ON in both ROM and zero-ROM standalone modes.
-class Aj2LcdDisplay final : public juce::Component {
+class Aj2LcdDisplay final : public juce::Component,
+                            public juce::SettableTooltipClient {
 public:
     Aj2LcdDisplay();
 

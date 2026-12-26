@@ -12,7 +12,8 @@ namespace aj2_ui {
 //    (spring-return vermilion bar) and MOD (latching CC 1 sky-cyan bar) wheels.
 //  - Classic (useClassicBender == true): Authentic 1985 Alpha Juno-2 horizontal-slot
 //    PB-14 2-axis Pitch Bender / Modulation lever.
-class PerformanceWheelBay final : public juce::Component {
+class PerformanceWheelBay final : public juce::Component,
+                                  public juce::SettableTooltipClient {
 public:
     explicit PerformanceWheelBay(const Aj2Look& look);
     ~PerformanceWheelBay() override;

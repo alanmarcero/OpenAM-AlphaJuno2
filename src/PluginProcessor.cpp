@@ -104,12 +104,17 @@ juce::String OpenAlphaJuno2Processor::toneParamIdFor(int sysexIdx) {
 juce::AudioProcessorValueTreeState::ParameterLayout OpenAlphaJuno2Processor::createParameterLayout() {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     auto pctFmt = [](float v, int) { return juce::String(juce::roundToInt(v * 100.0f)) + "%"; };
+    auto pctParse = [](const juce::String& s) {
+        return std::clamp(s.trim().trimCharactersAtEnd(" %").getFloatValue() * 0.01f, 0.0f, 1.5f);
+    };
 
     auto perf = std::make_unique<juce::AudioProcessorParameterGroup>("perf", "Master & Performance", "|");
     perf->addChild(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{ "master_volume", 1 }, "Master Volume",
         juce::NormalisableRange<float>(0.0f, 1.5f, 0.01f), 0.85f,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(pctFmt)));
+        juce::AudioParameterFloatAttributes()
+            .withStringFromValueFunction(pctFmt)
+            .withValueFromStringFunction(pctParse)));
     perf->addChild(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{ "porta_on", 1 }, "Portamento", false));
     perf->addChild(std::make_unique<juce::AudioParameterInt>(
@@ -125,10 +130,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout OpenAlphaJuno2Processor::cre
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
         const auto& sp = aj2::kParamSpecs[static_cast<size_t>(i)];
         const juce::String fullName = juce::String(sp.section) + " " + juce::String(sp.shortLabel);
-        auto attrs = juce::AudioParameterIntAttributes().withStringFromValueFunction(
-            [i](int v, int) { return juce::String(aj2::formatParamValue(i, v)); });
+        const int maxUi = static_cast<int>(sp.uiMax);
+        auto attrs = juce::AudioParameterIntAttributes()
+            .withStringFromValueFunction([i](int v, int) { return juce::String(aj2::formatParamValue(i, v)); })
+            .withValueFromStringFunction([i, maxUi](const juce::String& s) {
+                const auto trimmed = s.trim();
+                for (int v = 0; v <= maxUi; ++v) {
+                    if (juce::String(aj2::formatParamValue(i, v)).equalsIgnoreCase(trimmed))
+                        return v;
+                }
+                const auto head = trimmed.upToFirstOccurrenceOf(" ", false, false);
+                if (head.isNotEmpty()) {
+                    for (int v = 0; v <= maxUi; ++v) {
+                        const auto fmt = juce::String(aj2::formatParamValue(i, v));
+                        if (fmt.upToFirstOccurrenceOf(" ", false, false).equalsIgnoreCase(head))
+                            return v;
+                    }
+                }
+                return std::clamp(trimmed.getIntValue(), 0, maxUi);
+            });
         tone->addChild(std::make_unique<juce::AudioParameterInt>(
-            juce::ParameterID{ sp.id, 1 }, fullName, 0, static_cast<int>(sp.uiMax),
+            juce::ParameterID{ sp.id, 1 }, fullName, 0, maxUi,
             static_cast<int>(sp.defaultUi), attrs));
     }
     layout.add(std::move(tone));

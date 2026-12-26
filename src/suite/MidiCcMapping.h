@@ -475,8 +475,47 @@ public:
                 return;
             }
             if (count <= 260) {
+                struct LabelRun { int loVal; int hiVal; juce::String text; };
+                std::vector<LabelRun> runs;
+                for (int v = lo; v <= hi; ++v) {
+                    const auto t = parameter.getText(parameter.convertTo0to1(static_cast<float>(v)), 64);
+                    if (!runs.empty() && runs.back().text == t) {
+                        runs.back().hiVal = v;
+                        continue;
+                    }
+                    runs.push_back({v, v, t});
+                    if (runs.size() > 16)
+                        break;
+                }
+                if (!runs.empty() && runs.size() <= 16) {
+                    const auto curText = parameter.getText(currentNorm, 64);
+                    for (const auto &r : runs) {
+                        const int mid = (r.loVal + r.hiVal) / 2;
+                        const float norm = parameter.convertTo0to1(static_cast<float>(mid));
+                        const int itemId = firstId + static_cast<int>(values.size());
+                        values.push_back(norm);
+                        menu.addItem(itemId, r.text, true, r.text == curText);
+                    }
+                    return;
+                }
+
                 const int step = count <= 130 ? 5 : 10;
-                const int anchor = (lo == 0 && hi == 254) ? 127 : 0;
+                int anchor = (lo == 0 && hi == 254) ? 127 : 0;
+                if (anchor == 0 && lo >= 0) {
+                    const int mid = (lo + hi + 1) / 2;
+                    const auto loTxt = parameter.getText(parameter.convertTo0to1(static_cast<float>(lo)), 32).trim();
+                    if (loTxt.startsWithChar('-') || loTxt.startsWithChar('L')) {
+                        for (int c : {mid, mid - 1, mid + 1}) {
+                            if (c <= lo || c >= hi)
+                                continue;
+                            const auto cTxt = parameter.getText(parameter.convertTo0to1(static_cast<float>(c)), 32).trim();
+                            if (cTxt == "0" || cTxt == "+0" || cTxt == "-0" || cTxt == "00" || cTxt == "C") {
+                                anchor = c;
+                                break;
+                            }
+                        }
+                    }
+                }
                 int prev = lo - 1;
                 auto pushInt = [&](int v) {
                     v = juce::jlimit(lo, hi, v);
@@ -564,23 +603,25 @@ public:
         auto *aw = new juce::AlertWindow("Enter Value: " + entry->parameter.getName(64),
                                          "Current: " + entry->parameter.getCurrentValueAsText(),
                                          juce::MessageBoxIconType::NoIcon, &anchor);
-        aw->addTextEditor("val", juce::String(entry->effectiveValue()), "Value:");
+        aw->addTextEditor("val", entry->parameter.getCurrentValueAsText(), "Value:");
         aw->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
         aw->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
         aw->enterModalState(true,
-            juce::ModalCallbackFunction::create([this, aw, paramId = std::move(id),
+            juce::ModalCallbackFunction::create([this,
+                                                 safeAw = juce::Component::SafePointer<juce::AlertWindow>(aw),
+                                                 paramId = std::move(id),
                                                  safe = juce::Component::SafePointer<juce::Component>(&anchor)](int res) {
-                if (res != 1 || safe == nullptr)
+                if (res != 1 || safe == nullptr || safeAw == nullptr)
                     return;
                 auto *e = find(paramId);
                 if (e == nullptr)
                     return;
-                const auto txt = aw->getTextEditorContents("val").trim();
+                const auto txt = safeAw->getTextEditorContents("val").trim();
                 if (txt.isEmpty())
                     return;
-                const auto rng = e->parameter.getNormalisableRange();
-                const float parsed = std::clamp(txt.getFloatValue(), rng.start, rng.end);
-                setNormalizedParam(*e, e->parameter.convertTo0to1(parsed));
+                const float norm = e->parameter.getValueForText(txt);
+                if (std::isfinite(norm))
+                    setNormalizedParam(*e, std::clamp(norm, 0.0f, 1.0f));
             }),
             true);
     }

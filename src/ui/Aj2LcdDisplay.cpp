@@ -10,6 +10,7 @@ Aj2LcdDisplay::Aj2LcdDisplay() {
     setOpaque(true);
     setTitle("16x1 Alpha Juno-2 LCD Display");
     snap_ = aj2::HD44780::fromString("P-11  PolySynth1");
+    setTooltip("16x1 Backlit LCD Display: P-11  PolySynth1");
 }
 
 void Aj2LcdDisplay::setSnapshot(const aj2::HD44780::Snapshot& snap, bool blinkPhase) {
@@ -17,6 +18,12 @@ void Aj2LcdDisplay::setSnapshot(const aj2::HD44780::Snapshot& snap, bool blinkPh
         return;
     snap_ = snap;
     blinkPhase_ = blinkPhase;
+    juce::String txt;
+    for (int i = 0; i < 16; ++i) {
+        const uint8_t ch = snap_.line[static_cast<size_t>(i)];
+        txt += juce::String::charToString(static_cast<juce::juce_wchar>((ch >= 32 && ch < 127) ? ch : ' '));
+    }
+    setTooltip("16x1 Backlit LCD Display: " + txt.trimEnd());
     repaint();
 }
 

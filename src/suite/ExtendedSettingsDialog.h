@@ -73,6 +73,7 @@ public:
     {
         setTitle("Extended Settings");
         setDescription("Audio, MIDI, Tuning, Interface, Controller Style, and Hardware ROM Settings");
+        setWantsKeyboardFocus(true);
 
         closeBtn_.setButtonText("Close");
         closeBtn_.onClick = [this]() {
@@ -93,6 +94,28 @@ public:
     ~ExtendedSettingsDialog() override
     {
         fileChooser_.reset();
+    }
+
+    bool keyPressed(const juce::KeyPress &k) override
+    {
+        if (k == juce::KeyPress::escapeKey) {
+            setVisible(false);
+            if (cb_.onClose)
+                cb_.onClose();
+            return true;
+        }
+        return false;
+    }
+
+    void refreshCcSummary()
+    {
+        if (ccSummaryLbl_ == nullptr || midiCc_ == nullptr)
+            return;
+        const auto maps = midiCc_->allMappings(true);
+        juce::String summary = "Active CC Mappings (" + juce::String(static_cast<int>(maps.size())) + "):\n";
+        for (size_t i = 0; i < std::min<size_t>(maps.size(), 10); ++i)
+            summary += maps[i].paramName + " = CC " + juce::String(maps[i].cc) + "\n";
+        ccSummaryLbl_->setText(summary, juce::dontSendNotification);
     }
 
     void setTheme(const ToolbarTheme &t)
@@ -171,7 +194,7 @@ private:
 
             static constexpr int kBufs[5] = {32, 64, 128, 256, 512};
             for (int i = 0; i < 5; ++i) {
-                auto *b = page->make<juce::TextButton>(juce::String(kBufs[i]));
+                auto *b = page->make<NoMenuClick<juce::TextButton>>(juce::String(kBufs[i]));
                 b->setBounds(rightX + i * 50, 34, 46, 22);
                 b->onClick = [sz = kBufs[i], hdr]() {
                     const auto err = StandaloneAudioBridge::instance().setBufferSizeSafe(sz);
@@ -183,23 +206,23 @@ private:
                 };
             }
 
-            auto *testBtn = page->make<juce::TextButton>("Test Output");
+            auto *testBtn = page->make<NoMenuClick<juce::TextButton>>("Test Output");
             testBtn->setBounds(rightX + 256, 34, 96, 22);
             testBtn->onClick = []() { StandaloneAudioBridge::instance().triggerTestOutput(); };
 
-            auto *asioBtn = page->make<juce::TextButton>("Open ASIO Panel");
+            auto *asioBtn = page->make<NoMenuClick<juce::TextButton>>("Open ASIO Panel");
             asioBtn->setBounds(rightX, 62, 130, 22);
             asioBtn->setEnabled(bridge.hasAsioControlPanel());
             asioBtn->onClick = []() { StandaloneAudioBridge::instance().openAsioControlPanel(); };
 
-            auto *metroBtn = page->make<juce::ToggleButton>("Metronome");
+            auto *metroBtn = page->make<NoMenuClick<juce::ToggleButton>>("Metronome");
             metroBtn->setToggleState(bridge.isMetronomeEnabled(), juce::dontSendNotification);
             metroBtn->setBounds(rightX + 138, 62, 95, 22);
             metroBtn->onClick = [metroBtn]() {
                 StandaloneAudioBridge::instance().setMetronomeEnabled(metroBtn->getToggleState());
             };
 
-            auto *recBtn = page->make<juce::TextButton>(bridge.isRecordingWav() ? "Stop WAV Rec" : "Rec WAV");
+            auto *recBtn = page->make<NoMenuClick<juce::TextButton>>(bridge.isRecordingWav() ? "Stop WAV Rec" : "Rec WAV");
             recBtn->setBounds(rightX + 238, 62, 114, 22);
             recBtn->onClick = [recBtn, pname = pluginName_]() {
                 auto &br = StandaloneAudioBridge::instance();
@@ -237,19 +260,19 @@ private:
         auto *page = new OwningTabPage();
         int y = 12;
 
-        auto *pcIgn = page->make<juce::ToggleButton>("Ignore Incoming MIDI Program Changes");
+        auto *pcIgn = page->make<NoMenuClick<juce::ToggleButton>>("Ignore Incoming MIDI Program Changes");
         pcIgn->setToggleState(settings_.rt.ignoreProgramChange, juce::dontSendNotification);
         pcIgn->setBounds(12, y, 310, 22);
         pcIgn->onClick = [this, pcIgn]() { settings_.rt.ignoreProgramChange = pcIgn->getToggleState(); emitChange(); };
         y += 26;
 
-        auto *clkFwd = page->make<juce::ToggleButton>("Forward DAW MIDI Clock (0xF8/FA/FC; default OFF)");
+        auto *clkFwd = page->make<NoMenuClick<juce::ToggleButton>>("Forward DAW MIDI Clock (0xF8/FA/FC; default OFF)");
         clkFwd->setToggleState(settings_.rt.midiClockForward, juce::dontSendNotification);
         clkFwd->setBounds(12, y, 330, 22);
         clkFwd->onClick = [this, clkFwd]() { settings_.rt.midiClockForward = clkFwd->getToggleState(); emitChange(); };
         y += 26;
 
-        auto *susInv = page->make<juce::ToggleButton>("Invert Sustain Pedal Polarity (CC 64)");
+        auto *susInv = page->make<NoMenuClick<juce::ToggleButton>>("Invert Sustain Pedal Polarity (CC 64)");
         susInv->setToggleState(settings_.rt.sustainInverted, juce::dontSendNotification);
         susInv->setBounds(12, y, 300, 22);
         susInv->onClick = [this, susInv]() { settings_.rt.sustainInverted = susInv->getToggleState(); emitChange(); };
@@ -295,7 +318,7 @@ private:
         auto *ccHdr = page->make<juce::Label>(juce::String(), "MIDI CC Profiles & Active Mappings");
         ccHdr->setBounds(rx, 12, 320, 22);
 
-        auto *saveProf = page->make<juce::TextButton>("Save CC Profile");
+        auto *saveProf = page->make<NoMenuClick<juce::TextButton>>("Save CC Profile");
         saveProf->setBounds(rx, 42, 130, 24);
         saveProf->onClick = [this]() {
             if (!cb_.onSaveCcProfile)
@@ -312,7 +335,7 @@ private:
                 });
         };
 
-        auto *loadProf = page->make<juce::TextButton>("Load CC Profile");
+        auto *loadProf = page->make<NoMenuClick<juce::TextButton>>("Load CC Profile");
         loadProf->setBounds(rx + 140, 42, 130, 24);
         loadProf->onClick = [this]() {
             if (!cb_.onLoadCcProfile)
@@ -324,19 +347,18 @@ private:
                 [safe](const juce::FileChooser &fc) {
                     if (safe == nullptr) return;
                     const auto f = fc.getResult();
-                    if (f.existsAsFile() && safe->cb_.onLoadCcProfile)
+                    if (f.existsAsFile() && safe->cb_.onLoadCcProfile) {
                         safe->cb_.onLoadCcProfile(f);
+                        safe->refreshCcSummary();
+                    }
                 });
         };
 
         if (midiCc_ != nullptr) {
-            const auto maps = midiCc_->allMappings(true);
-            juce::String summary = "Active CC Mappings (" + juce::String(static_cast<int>(maps.size())) + "):\n";
-            for (size_t i = 0; i < std::min<size_t>(maps.size(), 10); ++i)
-                summary += maps[i].paramName + " = CC " + juce::String(maps[i].cc) + "\n";
-            auto *ccLbl = page->make<juce::Label>(juce::String(), summary);
-            ccLbl->setBounds(rx, 76, 330, 180);
-            ccLbl->setJustificationType(juce::Justification::topLeft);
+            ccSummaryLbl_ = page->make<juce::Label>();
+            ccSummaryLbl_->setBounds(rx, 76, 330, 180);
+            ccSummaryLbl_->setJustificationType(juce::Justification::topLeft);
+            refreshCcSummary();
         }
         return page;
     }
@@ -347,7 +369,7 @@ private:
         int y = 12;
 
         auto addToggle = [&](const juce::String &txt, bool val, std::function<void(bool)> fn) {
-            auto *tb = page->make<juce::ToggleButton>(txt);
+            auto *tb = page->make<NoMenuClick<juce::ToggleButton>>(txt);
             tb->setToggleState(val, juce::dontSendNotification);
             tb->setBounds(12, y, 330, 22);
             tb->onClick = [tb, cbFn = std::move(fn)]() { cbFn(tb->getToggleState()); };
@@ -357,7 +379,7 @@ private:
         auto *ctlLbl = page->make<juce::Label>(juce::String(), "Pitch/Mod Controller:");
         ctlLbl->setBounds(12, y, 148, 22);
         auto *ctlBox = page->make<juce::ComboBox>();
-        ctlBox->addItem("JX-8P Pitch & Mod Wheels", 1);
+        ctlBox->addItem("Pitch & Mod Wheels", 1);
         ctlBox->addItem("Classic Bender / LFO", 2);
         ctlBox->setSelectedId(settings_.useClassicBender ? 2 : 1, juce::dontSendNotification);
         ctlBox->setBounds(164, y, 180, 22);
@@ -371,8 +393,10 @@ private:
                   [this](bool v) { settings_.qwertyCaptureEnabled = v; emitChange(); });
         addToggle("Enable Mouse Scroll-Wheel on Controls", settings_.scrollWheelEnabled,
                   [this](bool v) { settings_.scrollWheelEnabled = v; emitChange(); });
+        addToggle("Show Tooltips", settings_.tooltipsEnabled,
+                  [this](bool v) { settings_.tooltipsEnabled = v; emitChange(); });
 
-        auto *saveDefBtn = page->make<juce::TextButton>("Save as Default Preferences");
+        auto *saveDefBtn = page->make<NoMenuClick<juce::TextButton>>("Save as Default Preferences");
         saveDefBtn->setBounds(12, y + 8, 220, 26);
         saveDefBtn->onClick = [this]() { if (cb_.onSaveDefaults) cb_.onSaveDefaults(); };
 
@@ -392,15 +416,15 @@ private:
             romLbl->setBounds(rx, 36, 345, 148);
             romLbl->setJustificationType(juce::Justification::topLeft);
 
-            auto *brBtn = page->make<juce::TextButton>("Load ROM...");
+            auto *brBtn = page->make<NoMenuClick<juce::TextButton>>("Load ROM...");
             brBtn->setBounds(rx, 192, 105, 24);
             brBtn->onClick = [this]() { if (hwInfo_.onBrowseRom) hwInfo_.onBrowseRom(); };
 
-            auto *bkBtn = page->make<juce::TextButton>("Backup NVRAM");
+            auto *bkBtn = page->make<NoMenuClick<juce::TextButton>>("Backup NVRAM");
             bkBtn->setBounds(rx + 112, 192, 112, 24);
             bkBtn->onClick = [this]() { if (hwInfo_.onBackupNvram) hwInfo_.onBackupNvram(); };
 
-            auto *rsBtn = page->make<juce::TextButton>("Restore NVRAM");
+            auto *rsBtn = page->make<NoMenuClick<juce::TextButton>>("Restore NVRAM");
             rsBtn->setBounds(rx + 230, 192, 112, 24);
             rsBtn->onClick = [this]() { if (hwInfo_.onRestoreNvram) hwInfo_.onRestoreNvram(); };
         }
@@ -436,7 +460,8 @@ private:
     juce::String pluginName_;
     ToolbarTheme theme_;
 
-    juce::TextButton closeBtn_;
+    NoMenuClick<juce::TextButton> closeBtn_;
+    juce::Label *ccSummaryLbl_ = nullptr;
     juce::TabbedComponent tabs_{juce::TabbedButtonBar::TabsAtTop};
     std::unique_ptr<juce::FileChooser> fileChooser_;
 

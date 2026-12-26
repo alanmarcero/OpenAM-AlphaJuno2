@@ -627,8 +627,10 @@ private:
                 owner->showBankRowContextMenu(row);
         }
 
-        void listBoxItemDoubleClicked(int row, const juce::MouseEvent &) override
+        void listBoxItemDoubleClicked(int row, const juce::MouseEvent &e) override
         {
+            if (e.mods.isPopupMenu() || e.mods.isAltDown())
+                return;
             if (owner == nullptr || row < 0 || row >= static_cast<int>(owner->bankRows_.size()))
                 return;
             const auto &item = owner->bankRows_[static_cast<size_t>(row)];
@@ -854,7 +856,11 @@ private:
         }
         if (menu.getNumItems() == 0)
             return;
-        menu.showMenuAsync(juce::PopupMenu::Options{},
+        const auto rowRect = bankList_.getRowPosition(row, true);
+        auto opts = juce::PopupMenu::Options().withTargetComponent(&bankList_);
+        if (!rowRect.isEmpty())
+            opts = opts.withTargetScreenArea(bankList_.localAreaToGlobal(rowRect));
+        menu.showMenuAsync(opts,
                            [safe = juce::Component::SafePointer<PatchBrowserComponent>(this), item](int res) {
                                if (safe == nullptr || res == 0)
                                    return;
@@ -959,6 +965,8 @@ private:
 
     void listBoxItemClicked(int row, const juce::MouseEvent &e) override
     {
+        if (e.mods.isPopupMenu() || e.mods.isAltDown())
+            return;
         if (row < 0 || row >= static_cast<int>(filtered_.size()))
             return;
         selectedPatch_ = filtered_[static_cast<size_t>(row)];
@@ -976,8 +984,10 @@ private:
             cb_.onAutoAudition();
     }
 
-    void listBoxItemDoubleClicked(int row, const juce::MouseEvent &) override
+    void listBoxItemDoubleClicked(int row, const juce::MouseEvent &e) override
     {
+        if (e.mods.isPopupMenu() || e.mods.isAltDown())
+            return;
         if (row < 0 || row >= static_cast<int>(filtered_.size()))
             return;
         selectedPatch_ = filtered_[static_cast<size_t>(row)];
@@ -1246,17 +1256,17 @@ private:
 
     BankListModel bankModel_;
     juce::ListBox bankList_{"Banks"}, patchList_{"Patches"};
-    juce::TextButton closeBtn_, showInitBtn_, favOnlyBtn_, hideDupBtn_, auditionBtn_;
-    juce::TextButton importBankBtn_;
-    juce::TextButton bankUpBtn_, bankDownBtn_, addBankBtn_, addPlaylistBtn_;
-    juce::TextButton renBankBtn_, dupBankBtn_, delBankBtn_, midiBankBtn_;
-    juce::TextButton addFolderBtn_, addFileBtn_, removeSrcBtn_, rescanBtn_, revealBtn_;
+    NoMenuClick<juce::TextButton> closeBtn_, showInitBtn_, favOnlyBtn_, hideDupBtn_, auditionBtn_;
+    NoMenuClick<juce::TextButton> importBankBtn_;
+    NoMenuClick<juce::TextButton> bankUpBtn_, bankDownBtn_, addBankBtn_, addPlaylistBtn_;
+    NoMenuClick<juce::TextButton> renBankBtn_, dupBankBtn_, delBankBtn_, midiBankBtn_;
+    NoMenuClick<juce::TextButton> addFolderBtn_, addFileBtn_, removeSrcBtn_, rescanBtn_, revealBtn_;
     juce::TextEditor searchBox_, nameEdit_, authorEdit_, notesEdit_, tagsEdit_;
     juce::ComboBox catBox_, tagBox_, sortBox_, saveCatBox_;
-    juce::TextButton saveMetaBtn_, favToggleBtn_, setDefaultBtn_, addToPlBtn_;
-    juce::TextButton saveBtn_, saveAsBtn_, revertBtn_, initBtn_;
-    juce::TextButton mutSubtleBtn_, mutMedBtn_, mutFullBtn_;
-    juce::TextButton copyBtn_, pasteBtn_, importBtn_, exportSyxBtn_, exportZipBtn_;
+    NoMenuClick<juce::TextButton> saveMetaBtn_, favToggleBtn_, setDefaultBtn_, addToPlBtn_;
+    NoMenuClick<juce::TextButton> saveBtn_, saveAsBtn_, revertBtn_, initBtn_;
+    NoMenuClick<juce::TextButton> mutSubtleBtn_, mutMedBtn_, mutFullBtn_;
+    NoMenuClick<juce::TextButton> copyBtn_, pasteBtn_, importBtn_, exportSyxBtn_, exportZipBtn_;
 };
 
 } // namespace suite

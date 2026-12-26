@@ -604,21 +604,21 @@ void Aj2Look::drawReferenceCharts(juce::Graphics& g, juce::Rectangle<float> tm,
         g.drawLine(tmBox.getX(), tmBox.getY() + static_cast<float>(r) * rH, tmBox.getRight(), tmBox.getY() + static_cast<float>(r) * rH, 0.6f);
 
     g.setColour(txtCol);
-    g.setFont(condensedBold(6.8f));
+    g.setFont(condensedBold(7.2f));
     g.drawText("TUNE / FUNCTION", tmBox.getX(), tmBox.getY(), cW, rH, juce::Justification::centred, false);
     g.drawText("MIDI", tmBox.getX() + cW, tmBox.getY(), cW * 2.0f, rH, juce::Justification::centred, false);
 
     static constexpr const char* kCol0[6] = { "TUNE", "MOD SENS", "PORTAMENTO", "PRESET BEND", "PEDAL SW.", "" };
     static constexpr const char* kCol1[6] = { "CHANNEL", "OMNI", "LOCAL", "AFTER TOUCH", "BENDER", "EXCLUSIVE" };
     static constexpr const char* kCol2[6] = { "HOLD", "MODULATION", "PROGRAM CHANGE", "VOLUME", "PORTAMENTO", "" };
-    g.setFont(condensedBold(5.7f));
+    g.setFont(condensedBold(6.3f));
     for (int r = 0; r < 6; ++r) {
         const float ry = tmBox.getY() + static_cast<float>(r + 1) * rH;
-        g.drawText(kCol0[r], tmBox.getX() + 2.0f, ry, cW - 3.0f, rH, juce::Justification::centredLeft, false);
-        g.drawText(kCol1[r], tmBox.getX() + cW + 2.0f, ry, cW - 3.0f, rH, juce::Justification::centredLeft, false);
-        g.drawText(kCol2[r], tmBox.getX() + cW * 2.0f + 2.0f, ry, cW - 3.0f, rH, juce::Justification::centredLeft, false);
+        g.drawText(kCol0[r], tmBox.getX() + 1.5f, ry, cW - 2.0f, rH, juce::Justification::centredLeft, false);
+        g.drawText(kCol1[r], tmBox.getX() + cW + 1.5f, ry, cW - 2.0f, rH, juce::Justification::centredLeft, false);
+        g.drawText(kCol2[r], tmBox.getX() + cW * 2.0f + 1.5f, ry, cW - 2.0f, rH, juce::Justification::centredLeft, false);
     }
-    g.setFont(condensedBold(5.8f));
+    g.setFont(condensedBold(6.4f));
     g.drawText("DYNAMICS & AFTER TOUCH SENSITIVE KEYBOARD.",
                juce::Rectangle<float>{ tm.getX(), tmBox.getBottom() + 1.5f, tm.getWidth(), 8.5f },
                juce::Justification::centredLeft, false);
@@ -636,9 +636,9 @@ void Aj2Look::drawReferenceCharts(juce::Graphics& g, juce::Rectangle<float> tm,
     g.drawLine(wf.getX() + idxW + wcW * 2.0f, wf.getY() + wRh, wf.getX() + idxW + wcW * 2.0f, wf.getBottom(), 0.6f);
 
     g.setColour(txtCol);
-    g.setFont(condensedBold(6.8f));
+    g.setFont(condensedBold(7.2f));
     g.drawText("WAVEFORM", wf.getX(), wf.getY(), wf.getWidth(), wRh, juce::Justification::centred, false);
-    g.setFont(condensedBold(5.8f));
+    g.setFont(condensedBold(6.4f));
     g.drawText("PULSE", wf.getX() + idxW, wf.getY() + wRh, wcW, wRh, juce::Justification::centred, false);
     g.drawText("SAW", wf.getX() + idxW + wcW, wf.getY() + wRh, wcW, wRh, juce::Justification::centred, false);
     g.drawText("SUB", wf.getX() + idxW + wcW * 2.0f, wf.getY() + wRh, wcW, wRh, juce::Justification::centred, false);
@@ -667,7 +667,7 @@ void Aj2Look::drawReferenceCharts(juce::Graphics& g, juce::Rectangle<float> tm,
     const float eh = env.getHeight() / 8.0f;
     g.drawLine(env.getX(), env.getY() + eh, env.getRight(), env.getY() + eh, 0.6f);
     g.setColour(txtCol);
-    g.setFont(condensedBold(6.8f));
+    g.setFont(condensedBold(7.2f));
     g.drawText("ENV", env.getX(), env.getY(), env.getWidth(), eh, juce::Justification::centred, false);
 
     const float gx0 = env.getX() + 11.0f;
@@ -703,14 +703,14 @@ void Aj2Look::drawReferenceCharts(juce::Graphics& g, juce::Rectangle<float> tm,
         g.fillEllipse(pt.x - 1.8f, pt.y - 1.8f, 3.6f, 3.6f);
 
     g.setColour(txtCol);
-    g.setFont(condensedBold(5.6f));
-    g.drawText("L1", gx1 + 1.0f, y1 - 3.0f, 12.0f, 7.0f, juce::Justification::centred, false);
-    g.drawText("L2", gx1 + 1.0f, y2 - 3.0f, 12.0f, 7.0f, juce::Justification::centred, false);
-    g.drawText("L3", gx1 + 1.0f, y3 - 3.0f, 12.0f, 7.0f, juce::Justification::centred, false);
-    g.drawText("T1", juce::Rectangle<float>{ gx0, gy1 + 1.0f, x1 - gx0, 7.5f }, juce::Justification::centred, false);
-    g.drawText("T2", juce::Rectangle<float>{ x1, gy1 + 1.0f, x2 - x1, 7.5f }, juce::Justification::centred, false);
-    g.drawText("T3", juce::Rectangle<float>{ x2, gy1 + 1.0f, x3 - x2, 7.5f }, juce::Justification::centred, false);
-    g.drawText("T4", juce::Rectangle<float>{ x4, gy1 + 1.0f, gx1 - x4, 7.5f }, juce::Justification::centred, false);
+    g.setFont(condensedBold(6.3f));
+    g.drawText("L1", gx1 + 1.0f, y1 - 3.5f, 12.5f, 7.5f, juce::Justification::centred, false);
+    g.drawText("L2", gx1 + 1.0f, y2 - 3.5f, 12.5f, 7.5f, juce::Justification::centred, false);
+    g.drawText("L3", gx1 + 1.0f, y3 - 3.5f, 12.5f, 7.5f, juce::Justification::centred, false);
+    g.drawText("T1", juce::Rectangle<float>{ gx0, gy1 + 1.0f, x1 - gx0, 8.0f }, juce::Justification::centred, false);
+    g.drawText("T2", juce::Rectangle<float>{ x1, gy1 + 1.0f, x2 - x1, 8.0f }, juce::Justification::centred, false);
+    g.drawText("T3", juce::Rectangle<float>{ x2, gy1 + 1.0f, x3 - x2, 8.0f }, juce::Justification::centred, false);
+    g.drawText("T4", juce::Rectangle<float>{ x4, gy1 + 1.0f, gx1 - x4, 8.0f }, juce::Justification::centred, false);
     const juce::Rectangle<float> kon(env.getX() + 3.0f, env.getBottom() - 10.5f, 25.0f, 8.2f);
     const juce::Rectangle<float> koff(env.getRight() - 31.0f, env.getBottom() - 10.5f, 28.0f, 8.2f);
     g.setColour(lineCol);

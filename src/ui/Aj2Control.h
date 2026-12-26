@@ -14,7 +14,8 @@ namespace aj2_ui {
 // 100KB + 11 shorter stepped 50KB). Guarantees 1:1 beginChangeGesture/endChangeGesture
 // pairing, Shift-fine drag without jump, boundary-safe scroll wheel, and non-mutating
 // Right-click / Alt-click context menus.
-class Aj2Control final : public juce::Component {
+class Aj2Control final : public juce::Component,
+                         public juce::SettableTooltipClient {
 public:
     enum class Kind : uint8_t {
         FullSlider = 0,     // 100KB full-travel slide pot (or cheek VOLUME)
@@ -37,6 +38,7 @@ public:
           numSteps_(numSteps) {
         setRepaintsOnMouseActivity(false);
         setTitle(label_);
+        setTooltip(label_ + " — Double-click to reset; right-click or Alt-click for Lock / CC / Value");
     }
 
     ~Aj2Control() override {

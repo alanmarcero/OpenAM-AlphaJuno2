@@ -91,6 +91,7 @@ Pg300Panel::Pg300Panel(OpenAlphaJuno2Processor& proc, const Aj2Look& look)
     initBtn_.onClick = [this]() { proc_.initPatch(); };
 
     modSensCtrl_ = new Aj2Control(look_, "mod_sens", "MOD SENS", Aj2Control::Kind::FullSlider, 32.0f / 127.0f, 0);
+    modSensCtrl_->setTooltip("Modulation Sensitivity (0..127) — Controls LFO vibrato depth from Modulation; double-click to reset; right-click or Alt-click for Lock / CC / Value");
     modSensCtrl_->setSlotInsets(8.0f, 8.0f, 3.8f);
     modSensCtrl_->setTickCount(9);
     ownedControls_.add(modSensCtrl_);
@@ -99,6 +100,7 @@ Pg300Panel::Pg300Panel(OpenAlphaJuno2Processor& proc, const Aj2Look& look)
     addAndMakeVisible(modSensCtrl_);
 
     portaTimeCtrl_ = new Aj2Control(look_, "porta_time", "PORTA TIME", Aj2Control::Kind::FullSlider, 20.0f / 127.0f, 0);
+    portaTimeCtrl_->setTooltip("Portamento Time (0..127) — Pitch glide rate when Portamento is active; double-click to reset; right-click or Alt-click for Lock / CC / Value");
     portaTimeCtrl_->setSlotInsets(8.0f, 8.0f, 3.8f);
     portaTimeCtrl_->setTickCount(9);
     ownedControls_.add(portaTimeCtrl_);
@@ -250,9 +252,26 @@ void Pg300Panel::syncFromSnapshot(const Aj2UiSnapshotPod& snap) {
         const float rawNorm = (sp.uiMax > 0) ? (static_cast<float>(uiVal) / static_cast<float>(sp.uiMax)) : 0.0f;
         const float norm = isInvertedPg300Slider(i) ? (1.0f - rawNorm) : rawNorm;
         toneControls_[static_cast<size_t>(i)]->setNormValueFromHost(norm);
+        const int cc = proc_.midiCc().assignment(sp.id);
+        const juce::String ccTag = (cc >= 0) ? (" [CC " + juce::String(cc) + "]") : juce::String{};
+        toneControls_[static_cast<size_t>(i)]->setTooltip(
+            juce::String(sp.section) + " " + sp.shortLabel + ": " + aj2::formatParamValue(i, uiVal) + ccTag
+            + " — Double-click to reset; right-click or Alt-click for Lock / CC / Value");
     }
-    if (modSensCtrl_ != nullptr) modSensCtrl_->setNormValueFromHost(static_cast<float>(snap.modSens) / 127.0f);
-    if (portaTimeCtrl_ != nullptr) portaTimeCtrl_->setNormValueFromHost(static_cast<float>(snap.portaTime) / 127.0f);
+    if (modSensCtrl_ != nullptr) {
+        modSensCtrl_->setNormValueFromHost(static_cast<float>(snap.modSens) / 127.0f);
+        const int cc = proc_.midiCc().assignment("mod_sens");
+        const juce::String ccTag = (cc >= 0) ? (" [CC " + juce::String(cc) + "]") : juce::String{};
+        modSensCtrl_->setTooltip("Modulation Sensitivity: " + juce::String(snap.modSens) + ccTag
+                                 + " — Controls LFO vibrato depth from Modulation; double-click to reset; right-click or Alt-click for Lock / CC / Value");
+    }
+    if (portaTimeCtrl_ != nullptr) {
+        portaTimeCtrl_->setNormValueFromHost(static_cast<float>(snap.portaTime) / 127.0f);
+        const int cc = proc_.midiCc().assignment("porta_time");
+        const juce::String ccTag = (cc >= 0) ? (" [CC " + juce::String(cc) + "]") : juce::String{};
+        portaTimeCtrl_->setTooltip("Portamento Time: " + juce::String(snap.portaTime) + ccTag
+                                   + " — Pitch glide rate when Portamento is active; double-click to reset; right-click or Alt-click for Lock / CC / Value");
+    }
 
     if (bayDirty) {
         cartInsBtn_.setButtonText(snap.cartInserted ? "M-64C: INSERTED" : "M-64C: EJECTED");
@@ -334,47 +353,47 @@ void Pg300Panel::paintStepScale(juce::Graphics& g, const SliderSlot& s, const Aj
 
     if (s.show0510) {
         g.setColour(ink);
-        g.setFont(look_.condensedBold(6.8f));
+        g.setFont(look_.condensedBold(7.4f));
         const char* topTxt = (idx == aj2::kBenderRange) ? "12" : "10";
         const char* midTxt = (idx == aj2::kBenderRange) ? "6" : "5";
-        g.drawText(topTxt, sx - 20.0f, syBot - sh - 4.0f, 11.0f, 8.0f, juce::Justification::centredRight, false);
-        g.drawText(midTxt, sx - 20.0f, syBot - sh * 0.5f - 4.0f, 11.0f, 8.0f, juce::Justification::centredRight, false);
-        g.drawText("0", sx - 20.0f, syBot - 4.0f, 11.0f, 8.0f, juce::Justification::centredRight, false);
+        g.drawText(topTxt, sx - 20.5f, syBot - sh - 4.5f, 11.5f, 9.0f, juce::Justification::centredRight, false);
+        g.drawText(midTxt, sx - 20.5f, syBot - sh * 0.5f - 4.5f, 11.5f, 9.0f, juce::Justification::centredRight, false);
+        g.drawText("0", sx - 20.5f, syBot - 4.5f, 11.5f, 9.0f, juce::Justification::centredRight, false);
         return;
     }
     if (idx == aj2::kDcoRange) {
         static constexpr const char* kR[4] = { "32'", "16'", "8'", "4'" };
         g.setColour(ink);
-        g.setFont(look_.condensedBold(6.6f));
+        g.setFont(look_.condensedBold(7.2f));
         for (int i = 0; i < 4; ++i) {
             const float ty = syBot - (static_cast<float>(i) / 3.0f) * sh;
-            g.drawText(kR[i], sx - 22.0f, ty - 4.0f, 14.0f, 8.0f, juce::Justification::centredRight, false);
+            g.drawText(kR[i], sx - 23.0f, ty - 4.5f, 15.0f, 9.0f, juce::Justification::centredRight, false);
         }
         return;
     }
     if (idx == aj2::kDcoSubLevel || idx == aj2::kDcoNoiseLevel || idx == aj2::kHpfFreq) {
         g.setColour(ink);
-        g.setFont(look_.condensedBold(6.6f));
+        g.setFont(look_.condensedBold(7.2f));
         for (int i = 0; i < 4; ++i) {
             const float ty = syBot - (static_cast<float>(i) / 3.0f) * sh;
-            g.drawText(juce::String(i), sx - 19.0f, ty - 4.0f, 11.0f, 8.0f, juce::Justification::centredRight, false);
+            g.drawText(juce::String(i), sx - 19.5f, ty - 4.5f, 11.5f, 9.0f, juce::Justification::centredRight, false);
         }
         return;
     }
     if (idx == aj2::kChorusOn) {
         g.setColour(ink);
-        g.setFont(look_.condensedBold(6.5f));
-        g.drawText("ON", sx - 25.0f, syBot - sh - 4.0f, 15.0f, 8.0f, juce::Justification::centredRight, false);
-        g.drawText("OFF", sx - 25.0f, syBot - 4.0f, 15.0f, 8.0f, juce::Justification::centredRight, false);
+        g.setFont(look_.condensedBold(7.1f));
+        g.drawText("ON", sx - 25.5f, syBot - sh - 4.5f, 15.5f, 9.0f, juce::Justification::centredRight, false);
+        g.drawText("OFF", sx - 25.5f, syBot - 4.5f, 15.5f, 9.0f, juce::Justification::centredRight, false);
         return;
     }
     if (idx == aj2::kDcoPulse) {
-        g.setFont(look_.condensedBold(6.0f));
+        g.setFont(look_.condensedBold(6.8f));
         for (int i = 0; i < 4; ++i) {
             const float ty = syBot - (static_cast<float>(i) / 3.0f) * sh;
             if (i == 0) {
                 g.setColour(ink);
-                g.drawText("OFF", sx - 22.0f, ty - 3.5f, 14.0f, 7.0f, juce::Justification::centredRight, false);
+                g.drawText("OFF", sx - 23.0f, ty - 4.0f, 15.0f, 8.0f, juce::Justification::centredRight, false);
                 continue;
             }
             Aj2Look::drawPulseGlyph(g, { sx - 19.5f, ty - 3.5f, 11.0f, 7.0f }, i, ink);
@@ -382,12 +401,12 @@ void Pg300Panel::paintStepScale(juce::Graphics& g, const SliderSlot& s, const Aj
         return;
     }
     if (idx == aj2::kDcoSaw) {
-        g.setFont(look_.condensedBold(5.8f));
+        g.setFont(look_.condensedBold(6.6f));
         for (int i = 0; i < 6; ++i) {
             const float ty = syBot - (static_cast<float>(i) / 5.0f) * sh;
             if (i == 0) {
                 g.setColour(ink);
-                g.drawText("OFF", sx - 22.0f, ty - 3.5f, 14.0f, 7.0f, juce::Justification::centredRight, false);
+                g.drawText("OFF", sx - 23.0f, ty - 4.0f, 15.0f, 8.0f, juce::Justification::centredRight, false);
                 continue;
             }
             Aj2Look::drawSawGlyph(g, { sx - 19.5f, ty - 3.2f, 11.0f, 6.4f }, i, ink);
@@ -409,8 +428,8 @@ void Pg300Panel::paintStepScale(juce::Graphics& g, const SliderSlot& s, const Aj
             if (idx == aj2::kVcfEnvMode && i == 0) {
                 // VCF mode 3 uses key velocity only, so the PG-300 marks it "dyn".
                 g.setColour(ink);
-                g.setFont(look_.condensedBold(6.0f));
-                g.drawText("dyn", sx - 22.0f, ty - 3.5f, 14.0f, 7.0f, juce::Justification::centredRight, false);
+                g.setFont(look_.condensedBold(6.8f));
+                g.drawText("dyn", sx - 23.0f, ty - 4.0f, 15.0f, 8.0f, juce::Justification::centredRight, false);
                 continue;
             }
             Aj2Look::drawEnvModeGlyph(g, { sx - 21.5f, ty - 3.5f, 12.0f, 7.0f }, 3 - i, isVca, ink);
@@ -418,12 +437,12 @@ void Pg300Panel::paintStepScale(juce::Graphics& g, const SliderSlot& s, const Aj
         // Subtle hairline bracket around bottom 2 icons (DYNAMICS modes), label below full cap travel.
         const float yDynTop = syBot - (1.0f / 3.0f) * sh - 4.5f;
         const float yDynBot = syBot + 4.5f;
-        g.setColour(ink.withAlpha(0.75f));
-        g.drawLine(sx - 23.5f, yDynTop, sx - 23.5f, yDynBot, 0.7f);
-        g.drawLine(sx - 23.5f, yDynTop, sx - 21.5f, yDynTop, 0.7f);
-        g.drawLine(sx - 23.5f, yDynBot, sx - 21.5f, yDynBot, 0.7f);
-        g.setFont(look_.condensedBold(5.4f));
-        g.drawText("DYNAMICS", sx - 28.0f, syBot + 11.0f, 36.0f, 7.0f, juce::Justification::centred, false);
+        g.setColour(ink.withAlpha(0.82f));
+        g.drawLine(sx - 23.5f, yDynTop, sx - 23.5f, yDynBot, 0.75f);
+        g.drawLine(sx - 23.5f, yDynTop, sx - 21.5f, yDynTop, 0.75f);
+        g.drawLine(sx - 23.5f, yDynBot, sx - 21.5f, yDynBot, 0.75f);
+        g.setFont(look_.condensedBold(6.4f));
+        g.drawText("DYNAMICS", sx - 29.0f, syBot + 10.5f, 38.0f, 8.0f, juce::Justification::centred, false);
     }
 }
 
@@ -465,7 +484,7 @@ void Pg300Panel::paintPg300Silkscreen(juce::Graphics& g) const {
     Aj2Look::drawRedRoundLed(g, { ox + 518.5f, oy + 55.0f, 7.0f, 7.0f }, true);
 
     // Per-slider top labels & left-side step/waveform scales (reset font per iteration!).
-    const auto topLblFont = look_.condensedBold(6.8f).withExtraKerningFactor(0.02f);
+    const auto topLblFont = look_.condensedBold(7.4f).withExtraKerningFactor(0.02f);
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
         const auto& s = slots_[static_cast<size_t>(i)];
         g.setColour(ink);
@@ -710,6 +729,7 @@ void Pg300Panel::paintStudioSideBay(juce::Graphics& g) const {
 }
 
 void Pg300Panel::paint(juce::Graphics& g) {
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     const double sf = g.getInternalContext().getPhysicalPixelScaleFactor();
     rebuildShellCacheIfNeeded(sf);
 

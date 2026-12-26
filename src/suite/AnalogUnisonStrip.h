@@ -31,11 +31,19 @@ inline std::unique_ptr<juce::AudioProcessorParameterGroup> createAnalogUnisonPar
 
     grp->addChild(std::make_unique<juce::AudioParameterInt>(
         juce::ParameterID{kParamUnisonModel, 1}, "Unison Model", 0, 2, 1,
-        juce::AudioParameterIntAttributes().withStringFromValueFunction([](int v, int) -> juce::String {
-            if (v <= 0) return "Classic";
-            if (v == 1) return "Analog 60%";
-            return "Analog Full";
-        })));
+        juce::AudioParameterIntAttributes()
+            .withStringFromValueFunction([](int v, int) -> juce::String {
+                if (v <= 0) return "Classic";
+                if (v == 1) return "Analog 60%";
+                return "Analog Full";
+            })
+            .withValueFromStringFunction([](const juce::String &s) -> int {
+                const auto t = s.trim();
+                if (t.containsIgnoreCase("full")) return 2;
+                if (t.containsIgnoreCase("60") || t.equalsIgnoreCase("analog")) return 1;
+                if (t.containsIgnoreCase("classic")) return 0;
+                return std::clamp(t.getIntValue(), 0, 2);
+            })));
 
     grp->addChild(std::make_unique<juce::AudioParameterInt>(
         juce::ParameterID{kParamUnisonVoices, 1}, "Unison Voices", 2, 12, 4));
@@ -136,7 +144,8 @@ struct AnalogUnisonParamRefs
 // Period-authentic hardware UNISON control strip / module shared across subtractive instruments.
 // Provides [UNISON] On/Off button + LED, [ANALOG] mode switch with right-click Model/Body/Vintage
 // popup menu, and VOICES / DETUNE / SPREAD faders or rotary knobs with 1:1 gesture pairing.
-class AnalogUnisonStrip final : public juce::Component
+class AnalogUnisonStrip final : public juce::Component,
+                                public juce::SettableTooltipClient
 {
 public:
     enum class LayoutKind : uint8_t { WideStrip = 0, CompactBox = 1 };
@@ -204,6 +213,7 @@ public:
     std::function<void(const std::vector<juce::String> &paramIds)> onParamGroupMenu;
     std::function<void(const char *label)> onUndoCheckpoint;
     std::function<juce::Font(float heightPx, bool mono)> fontProvider;
+    std::function<int(const juce::String &paramId)> ccAssignmentProvider;
 
     void setTheme(const Theme &t)
     {
@@ -229,6 +239,7 @@ public:
         if (!changed)
             return;
         cached_ = next;
+        updateHoverTooltip();
         repaint();
     }
 
@@ -372,7 +383,7 @@ public:
 
         // Ruled section header: ---- UNISON ----
         {
-            const auto hdrFont = makeFont(7.8f, false);
+            const auto hdrFont = makeFont(8.4f, false);
             g.setFont(hdrFont);
             const juce::String title = "UNISON";
             const float tw = juce::GlyphArrangement::getStringWidth(hdrFont, title) + 8.0f;
@@ -384,7 +395,7 @@ public:
             if (cx + tw * 0.5f < b.getRight() - 8.0f)
                 g.drawLine(cx + tw * 0.5f, ry, b.getRight() - 8.0f, ry, 1.0f);
             g.setColour(theme_.headerInk);
-            g.drawText(title, juce::Rectangle<float>(cx - tw * 0.5f, ry - 5.2f, tw, 10.4f),
+            g.drawText(title, juce::Rectangle<float>(cx - tw * 0.5f, ry - 5.5f, tw, 11.0f),
                        juce::Justification::centred, false);
         }
 
@@ -400,10 +411,10 @@ public:
 
         // [ANALOG] mode button (+ "MODE" micro-label above in WideStrip)
         if (!compact) {
-            g.setColour(theme_.labelInk.withAlpha(0.75f));
-            g.setFont(makeFont(6.1f, false));
-            g.drawText("MODE", juce::Rectangle<float>(analogBtnRect_.getX(), ledRect_.getY() - 1.5f,
-                       analogBtnRect_.getWidth(), 7.5f), juce::Justification::centred, false);
+            g.setColour(theme_.labelInk.withAlpha(0.90f));
+            g.setFont(makeFont(7.2f, false));
+            g.drawText("MODE", juce::Rectangle<float>(analogBtnRect_.getX(), ledRect_.getY() - 2.2f,
+                       analogBtnRect_.getWidth(), 8.6f), juce::Justification::centred, false);
         }
         const char *modeTxt = (cached_.model == 0) ? "CLASSIC"
                             : ((cached_.model == 1) ? "ANALOG 60" : "ANA FULL");
@@ -438,6 +449,7 @@ public:
         const int hit = hitTestItem(e.position);
         if (hit != hoveredItem_) {
             hoveredItem_ = hit;
+            updateHoverTooltip();
             repaint();
         }
     }
@@ -446,6 +458,7 @@ public:
     {
         if (hoveredItem_ != -1) {
             hoveredItem_ = -1;
+            setTooltip({});
             repaint();
         }
     }
@@ -691,7 +704,7 @@ private:
 
         const bool useDarkInk = isAnalog && active && theme_.analogOnTop.getPerceivedBrightness() > 0.56f;
         g.setColour(useDarkInk ? theme_.btnInkDark : theme_.btnInkLight);
-        g.setFont(makeFont(7.5f, false));
+        g.setFont(makeFont(8.1f, false));
         const float leftPad = (theme_.layout == LayoutKind::CompactBox && !isAnalog) ? 14.0f : 2.0f;
         g.drawText(text, body.withTrimmedLeft(leftPad).reduced(1.0f, 0.0f),
                    juce::Justification::centred, false);
@@ -700,12 +713,12 @@ private:
     void drawFaderCell(juce::Graphics &g, juce::Rectangle<float> r, const char *label,
                        const juce::String &valTxt, float norm01, int ticks, bool hi) const
     {
-        const auto topRow = juce::Rectangle<float>(r.getX(), r.getY(), r.getWidth(), 11.0f);
+        const auto topRow = juce::Rectangle<float>(r.getX(), r.getY(), r.getWidth(), 12.0f);
         g.setColour(theme_.labelInk);
-        g.setFont(makeFont(7.2f, false));
+        g.setFont(makeFont(8.1f, false));
         g.drawText(label, topRow, juce::Justification::centredLeft, false);
         g.setColour(theme_.valueInk);
-        g.setFont(makeFont(7.4f, true));
+        g.setFont(makeFont(8.3f, true));
         g.drawText(valTxt, topRow, juce::Justification::centredRight, false);
 
         const float padX = 6.5f;
@@ -758,8 +771,8 @@ private:
                         const juce::String &valTxt, float norm01, bool hi) const
     {
         g.setColour(theme_.labelInk);
-        g.setFont(makeFont(7.0f, false));
-        g.drawText(label, juce::Rectangle<float>(r.getX(), r.getY(), r.getWidth(), 9.5f),
+        g.setFont(makeFont(7.8f, false));
+        g.drawText(label, juce::Rectangle<float>(r.getX(), r.getY(), r.getWidth(), 10.0f),
                    juce::Justification::centred, false);
 
         const float avail = std::max(14.0f, r.getHeight() - 19.0f);
@@ -799,9 +812,40 @@ private:
         g.drawLine(px1, py1, px2, py2, 1.6f);
 
         g.setColour(theme_.valueInk);
-        g.setFont(makeFont(7.0f, true));
-        g.drawText(valTxt, juce::Rectangle<float>(r.getX(), r.getBottom() - 9.5f, r.getWidth(), 9.5f),
+        g.setFont(makeFont(7.8f, true));
+        g.drawText(valTxt, juce::Rectangle<float>(r.getX(), r.getBottom() - 10.0f, r.getWidth(), 10.0f),
                    juce::Justification::centred, false);
+    }
+
+    void updateHoverTooltip()
+    {
+        if (hoveredItem_ < 0) {
+            setTooltip({});
+            return;
+        }
+        const juce::String pid = paramIdForItem(hoveredItem_);
+        juce::String ccTag;
+        if (ccAssignmentProvider) {
+            const int cc = ccAssignmentProvider(pid);
+            if (cc >= 0)
+                ccTag = " [CC " + juce::String(cc) + "]";
+        }
+        if (hoveredItem_ == 0) {
+            setTooltip("Unison: " + juce::String(cached_.enabled ? "On" : "Off") + ccTag
+                       + " — Right-click or Alt-click for Lock / CC / Value");
+            return;
+        }
+        if (hoveredItem_ == 1) {
+            const char *mName = (cached_.model == 0) ? "Classic Digital"
+                              : ((cached_.model == 1) ? "Analog 60% (Calibrated)" : "Analog Full (Wide Drift)");
+            setTooltip(juce::String("Unison Model: ") + mName + ccTag
+                       + " (Classic Digital / Analog 60% / Analog Full) — Click to cycle; right-click or Alt-click for Model, Body, Vintage, and Lock / CC / Value");
+            return;
+        }
+        if (auto *p = apvts_.getParameter(pid)) {
+            setTooltip(p->getName(64) + ": " + p->getCurrentValueAsText() + ccTag
+                       + " — Double-click to reset; right-click or Alt-click for Lock / CC / Value");
+        }
     }
 
     juce::AudioProcessorValueTreeState &apvts_;
