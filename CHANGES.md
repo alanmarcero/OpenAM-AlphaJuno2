@@ -1,5 +1,10 @@
 # OpenAM-AlphaJuno2 changes
 
+## 0.1.4
+- Added hover tooltips across `VOLUME`, pads, alpha dial, bender, `MOD SENS`, and `PORTA TIME`, improved `75%` zoom table legibility, and prioritized the ROM preset bit in active bank display.
+- Fixed the Patch Browser `Close` button callback to dismiss the overlay, stopped audition notes on close, and guarded buttons against right-click and Alt-click activation.
+- Direct value entry pre-fills and parses formatted parameter text, popup menus anchor to their target controls, and resetting to default clears active MIDI CC overrides.
+
 ## 0.1.3
 - Without a ROM, ENV T3 and T4 take as long as on the v2.5U firmware. At T3 = 64 and 96 the level falls halfway in 255 ms and 2.0 s (firmware 260 ms and 2.2 s); it took 125 ms and 979 ms.
 - Without a ROM, the ENV T4 release ends at the v2.5U firmware's time: at T4 = 127 the output falls 60 dB in 40 s, against 39 s on the firmware.
