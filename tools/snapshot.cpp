@@ -143,6 +143,10 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
 
     check(!ed->isPg300Expanded(), "Editor opens with PG-300 collapsed by default");
     check(ed->pg300Panel().allParamControls().size() == 38u, "PG-300 deck has 36 tone + 2 perf sliders");
+    if (auto* stage = ed->alphaDial().getParentComponent()) {
+        check(stage->getBoundsInParent().getBottom() <= ed->getHeight() - OpenAlphaJuno2Editor::kFooterH,
+              "Collapsed stage stays completely above bottom version footer");
+    }
 
     // Verify true 267:238 PG-300 aspect ratio
     const auto pgB = ed->pg300Panel().pg300Bounds();
@@ -222,6 +226,10 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
     ed->setSize(OpenAlphaJuno2Editor::kLogicalW, OpenAlphaJuno2Editor::kExpandedH);
     // Verify collapsed saved height was NOT overwritten by expanded height!
     check(proc.savedEditorHeight() == OpenAlphaJuno2Editor::kCollapsedH, "Expanded height is never saved as savedEditorH_");
+    if (auto* stage = ed->alphaDial().getParentComponent()) {
+        check(stage->getBoundsInParent().getBottom() <= ed->getHeight() - OpenAlphaJuno2Editor::kFooterH,
+              "Expanded stage stays completely above bottom version footer");
+    }
 
     GestureRecorder rec;
     rec.attach(proc);
@@ -810,10 +818,10 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         const auto expImg2 = renderComponentSoftware(*ed, 1.0f);
         check(imagesIdentical(expImg, expImg2), "Expanded PG-300 1x PNG render is bit-identical across runs");
         writePng(expImg, outDir.getChildFile("editor_expanded.png"));
-        writePng(renderComponentSoftware(*ed, 1.0f, { 0, OpenAlphaJuno2Editor::kCollapsedH, OpenAlphaJuno2Editor::kLogicalW,
-                                                      OpenAlphaJuno2Editor::kExpandedH - OpenAlphaJuno2Editor::kCollapsedH }),
+        writePng(renderComponentSoftware(*ed, 1.0f, { 0, OpenAlphaJuno2Editor::kSynthH, OpenAlphaJuno2Editor::kLogicalW,
+                                                      OpenAlphaJuno2Editor::kExpandedH - OpenAlphaJuno2Editor::kSynthH }),
                  outDir.getChildFile("pg300-programmer.png"));
-        writePng(renderComponentSoftware(*ed, 2.0f, { 20, OpenAlphaJuno2Editor::kCollapsedH + 8, 595, 530 }),
+        writePng(renderComponentSoftware(*ed, 2.0f, { 20, OpenAlphaJuno2Editor::kSynthH + 8, 595, 530 }),
                  outDir.getChildFile("crop_2x_pg300.png"));
 
         // Clean up active chord

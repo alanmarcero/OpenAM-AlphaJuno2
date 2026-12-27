@@ -217,6 +217,7 @@ if(OPENAM_AJ2_BUILD_PLUGIN)
             JUCE_REPORT_APP_USAGE=0
             JUCE_STANDALONE_APPLICATION=1
             JucePlugin_Build_Standalone=0
+            JucePlugin_VersionString="${PLUGIN_VERSION}"
             JUCE_MODAL_LOOPS_PERMITTED=1
             $<$<BOOL:${OPENAM_AJ2_TRADEMARK_FREE}>:OPENAM_AJ2_TRADEMARK_FREE=1>
             $<$<BOOL:${AJ2_EMBED_ROM_TARGET}>:OPENAM_AJ2_HAS_EMBEDDED_ROM=1>)

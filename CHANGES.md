@@ -1,5 +1,8 @@
 # OpenAM-AlphaJuno2 changes
 
+## 0.1.6
+- Added a 20 px bottom version footer bar (`v0.1.6`) across both collapsed and expanded PG-300 editor views, cleanly clearing the 18×18 bottom-right resize grip with zero overlap on the keybed or programmer controls.
+
 ## 0.1.5
 - Expanded polyphony to 24 voices in both the zero-ROM standalone engine (`Aj2StandaloneEngine` / `Aj2Analog`) and hardware ROM mode (4 stacked `Aj2Board` instances with note-ownership routing, mirrored tone/controller state, and automatic idle board sleep), preserving single-voice loudness and 6-note chord memory.
 - Updated voice telemetry across the top status pill and PG-300 Studio Side Bay to track all 24 voices, and fixed Windows `HPF`/`CHORUS` status text formatting in the PG-300 oscilloscope card.

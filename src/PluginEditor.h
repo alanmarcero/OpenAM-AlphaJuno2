@@ -34,8 +34,11 @@ class OpenAlphaJuno2Editor final : public juce::AudioProcessorEditor,
 public:
     static constexpr int kLogicalW = 1440;
     static constexpr int kTopBarH = 34;
-    static constexpr int kCollapsedH = 470;
-    static constexpr int kExpandedH = 1014;
+    static constexpr int kFooterH = 20;
+    static constexpr int kSynthH = 470;
+    static constexpr int kExpandedStageH = 1014;
+    static constexpr int kCollapsedH = kSynthH + kFooterH;
+    static constexpr int kExpandedH = kExpandedStageH + kFooterH;
 
     struct HardwareButtonDef {
         aj2::Button button = aj2::Button::Bank1;

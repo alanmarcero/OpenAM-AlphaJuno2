@@ -408,26 +408,29 @@ void OpenAlphaJuno2Editor::layoutStageChildren() {
     lcd_.setBounds(lcdGlassRect_.toNearestInt());
     unisonStrip_.setBounds(514, 39, 546, 52);
     keyboard_.setBounds(172, 244, kLogicalW - 172 - 52, 224);
-    pg300_.setBounds(0, kCollapsedH, kLogicalW, kExpandedH - kCollapsedH);
+    pg300_.setBounds(0, kSynthH, kLogicalW, kExpandedStageH - kSynthH);
 }
 
 void OpenAlphaJuno2Editor::resized() {
-    const int logicalH = pg300Expanded_ ? kExpandedH : kCollapsedH;
-    const float sx = static_cast<float>(getWidth()) / static_cast<float>(kLogicalW);
-    const float sy = static_cast<float>(getHeight()) / static_cast<float>(logicalH);
+    const auto content = getLocalBounds().withTrimmedBottom(kFooterH);
+    const int stageLogicalH = pg300Expanded_ ? kExpandedStageH : kSynthH;
+    const float sx = static_cast<float>(content.getWidth()) / static_cast<float>(kLogicalW);
+    const float sy = static_cast<float>(content.getHeight()) / static_cast<float>(stageLogicalH);
     const float scale = std::max(0.25f, std::min(sx, sy));
+    const float ox = std::max(0.0f, (static_cast<float>(content.getWidth()) - static_cast<float>(kLogicalW) * scale) * 0.5f);
+    const float oy = std::max(0.0f, (static_cast<float>(content.getHeight()) - static_cast<float>(stageLogicalH) * scale) * 0.5f);
     stage_.setTransform({});
-    stage_.setBounds(0, 0, kLogicalW, logicalH);
-    stage_.setTransform(juce::AffineTransform::scale(scale));
+    stage_.setBounds(0, 0, kLogicalW, stageLogicalH);
+    stage_.setTransform(juce::AffineTransform::scale(scale).translated(ox, oy));
 
     // Persist ONLY collapsed size (never save expanded PG-300 height!).
     if (!pg300Expanded_ && getWidth() >= 640)
         proc_.setSavedCollapsedEditorSize(getWidth(), getHeight());
 
     if (patchBrowser_ != nullptr && patchBrowser_->isVisible())
-        patchBrowser_->setBounds(getLocalBounds().reduced(24, 36).withHeight(std::max(320, getHeight() - 56)));
+        patchBrowser_->setBounds(content.reduced(24, 36).withHeight(std::max(320, content.getHeight() - 56)));
     if (settingsDialog_ != nullptr && settingsDialog_->isVisible())
-        settingsDialog_->setBounds(getLocalBounds().reduced(40, 36).withHeight(std::max(340, getHeight() - 56)));
+        settingsDialog_->setBounds(content.reduced(40, 36).withHeight(std::max(340, content.getHeight() - 56)));
 }
 
 void OpenAlphaJuno2Editor::setPg300Expanded(bool expanded) {
@@ -462,7 +465,7 @@ void OpenAlphaJuno2Editor::rebuildStaticBgIfNeeded(double scaleFactor) {
         return;
     staticBgScale_ = sf;
     staticBgExpanded_ = pg300Expanded_;
-    const int lh = pg300Expanded_ ? kExpandedH : kCollapsedH;
+    const int lh = pg300Expanded_ ? kExpandedStageH : kSynthH;
     staticBg_ = look_.bakeChassisBase(kLogicalW, lh, sf, pg300Expanded_);
     litBackdrop_ = juce::Image(juce::Image::ARGB, staticBg_.getWidth(), staticBg_.getHeight(), true, juce::SoftwareImageType());
     bloomValid_ = false;
@@ -480,13 +483,13 @@ void OpenAlphaJuno2Editor::rebuildLitBackdropIfNeeded(const aj2::PanelLeds& leds
 
     // Only compute bloom across the upper 470 logical px synth chassis for speed & crispness.
     const int maskW = std::max(64, kLogicalW / 2);
-    const int maskH = std::max(64, kCollapsedH / 2);
+    const int maskH = std::max(64, kSynthH / 2);
     bloom_.ensureSize(maskW, maskH);
     bloom_.clearEmissive();
 
     // LCD EL backlight is ALWAYS emissive in both ROM and zero-ROM standalone modes!
     const float sx = static_cast<float>(maskW) / static_cast<float>(kLogicalW);
-    const float sy = static_cast<float>(maskH) / static_cast<float>(kCollapsedH);
+    const float sy = static_cast<float>(maskH) / static_cast<float>(kSynthH);
     const juce::Rectangle<float> lcdEm(lcdGlassRect_.getX() * sx, lcdGlassRect_.getY() * sy,
                                        lcdGlassRect_.getWidth() * sx, lcdGlassRect_.getHeight() * sy);
     bloom_.addEmissiveRect(lcdEm.expanded(0.8f, 0.6f), aj2_ui::Palette::kLcdElHalo, 0.42f, 2.0f);
@@ -505,7 +508,7 @@ void OpenAlphaJuno2Editor::rebuildLitBackdropIfNeeded(const aj2::PanelLeds& leds
         juce::Graphics g(litBackdrop_);
         g.drawImageAt(staticBg_, 0, 0);
     }
-    const int synthPxH = std::min(bh, static_cast<int>(std::ceil(static_cast<double>(kCollapsedH) * staticBgScale_)));
+    const int synthPxH = std::min(bh, static_cast<int>(std::ceil(static_cast<double>(kSynthH) * staticBgScale_)));
     auto baseClip = staticBg_.getClippedImage({ 0, 0, bw, synthPxH });
     auto dstClip = litBackdrop_.getClippedImage({ 0, 0, bw, synthPxH });
     bloom_.compositeAdditive(baseClip, dstClip, 0.66f);
@@ -677,7 +680,17 @@ void OpenAlphaJuno2Editor::paintStage(juce::Graphics& g) {
 }
 
 void OpenAlphaJuno2Editor::paint(juce::Graphics& g) {
-    g.fillAll(aj2_ui::Palette::kTopBarBg);
+    using namespace aj2_ui::Palette;
+    g.fillAll(kTopBarBg);
+
+    const auto footer = getLocalBounds().removeFromBottom(kFooterH);
+    g.setColour(kTopBarBorder);
+    g.fillRect(footer.getX(), footer.getY(), footer.getWidth(), 1);
+    g.setColour(kTopBarMuted);
+    g.setFont(look_.monoMedium(10.5f));
+    g.drawText("v" JucePlugin_VersionString,
+               footer.reduced(8, 1).withTrimmedRight(18),
+               juce::Justification::centredRight, false);
 }
 
 void OpenAlphaJuno2Editor::paintOverChildren(juce::Graphics& g) {
