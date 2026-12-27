@@ -1015,6 +1015,39 @@ void runStuckNoteChecks(const juce::File& tmpRoot, const juce::File& romFile) {
     mb.addEvent(off(69, 1), 0);
     proc.processBlock(buf, mb);
     check(tailPeak(proc) < 1e-4f, "The note after the CC 121 check releases" + mode);
+
+    // 24 simultaneous notes across standalone (24 voices) or 4 stacked ROM boards (4x6 voices)
+    {
+        mb.clear();
+        for (int n = 0; n < 24; ++n)
+            mb.addEvent(on(36 + n, 1), n);
+        float polyPeak = 0.0f;
+        bool polyFinite = true;
+        for (int blk = 0; blk < 40; ++blk) {
+            proc.processBlock(buf, mb);
+            mb.clear();
+            for (int ch = 0; ch < 2; ++ch) {
+                for (int s = 0; s < 256; ++s) {
+                    const float v = buf.getSample(ch, s);
+                    if (!std::isfinite(v)) polyFinite = false;
+                    polyPeak = std::max(polyPeak, std::abs(v));
+                }
+            }
+        }
+        int activeVoices = 0;
+        for (const auto& vt : proc.getUiSnapshot().voices)
+            activeVoices += vt.active ? 1 : 0;
+        std::printf("[INFO] 24-voice check%s: active=%d peak=%.4f finite=%d\n",
+                    mode.c_str(), activeVoices, polyPeak, polyFinite ? 1 : 0);
+        check(activeVoices == 24, "24 simultaneous notes stay active without stealing" + mode);
+        check(polyFinite && polyPeak > 0.05f && polyPeak <= 1.0f, "24 simultaneous notes produce finite non-silent audio" + mode);
+        mb.clear();
+        for (int n = 0; n < 24; ++n)
+            mb.addEvent(off(36 + n, 1), n);
+        proc.processBlock(buf, mb);
+        const float polyTail = tailPeak(proc);
+        check(polyTail < 1e-4f, "All 24 notes release cleanly to silence" + mode + ", tail " + std::to_string(polyTail));
+    }
 }
 
 } // namespace

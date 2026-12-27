@@ -44,20 +44,28 @@ jobs:
       - name: Run pluginval (strictness 8)
         shell: pwsh
         run: |
-          $vst3 = Get-ChildItem -Path build -Filter "OpenAM-AlphaJuno2.vst3" -Recurse | Select-Object -First 1
-          .\pluginval\pluginval.exe --strictness-level 8 --validate-in-process --validate $vst3.FullName
+          $vst3 = "build\OpenAlphaJuno2_artefacts\Release\VST3\OpenAM-AlphaJuno2.vst3"
+          if (-not (Test-Path $vst3)) { throw "Missing VST3 bundle: $vst3" }
+          $vst3Bin = Get-ChildItem "$vst3\Contents\x86_64-win\*.vst3" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $vst3Bin -or $vst3Bin.Length -le 0) { throw "Missing or empty VST3 binary under $vst3\Contents\x86_64-win" }
+          .\pluginval\pluginval.exe --strictness-level 8 --validate-in-process --validate $vst3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package Windows Release Zip
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           $stage = "OpenAM-AlphaJuno2-v$v-Windows"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          $vst3 = Get-ChildItem -Path build -Filter "OpenAM-AlphaJuno2.vst3" -Recurse | Select-Object -First 1
-          $exe = Get-ChildItem -Path build -Filter "OpenAM-AlphaJuno2.exe" -Recurse | Select-Object -First 1
-          $clap = Get-ChildItem -Path build -Filter "OpenAM-AlphaJuno2.clap" -Recurse | Select-Object -First 1
-          Copy-Item -Recurse $vst3.FullName "$stage/"
-          Copy-Item $exe.FullName "$stage/"
-          if ($clap) { Copy-Item -Recurse $clap.FullName "$stage/" }
+          $vst3 = "build\OpenAlphaJuno2_artefacts\Release\VST3\OpenAM-AlphaJuno2.vst3"
+          $exe = "build\OpenAlphaJuno2_artefacts\Release\Standalone\OpenAM-AlphaJuno2.exe"
+          $clap = "build\OpenAlphaJuno2_artefacts\Release\CLAP\OpenAM-AlphaJuno2.clap"
+          if (-not (Test-Path $vst3)) { throw "Missing VST3 bundle: $vst3" }
+          $vst3Bin = Get-ChildItem "$vst3\Contents\x86_64-win\*.vst3" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $vst3Bin -or $vst3Bin.Length -le 0) { throw "Missing or empty VST3 binary under $vst3\Contents\x86_64-win" }
+          if (-not (Test-Path $exe)) { throw "Missing Standalone executable: $exe" }
+          Copy-Item -Recurse $vst3 "$stage/"
+          Copy-Item $exe "$stage/"
+          if (Test-Path $clap) { Copy-Item -Recurse $clap "$stage/" }
           Copy-Item README.md, LICENSE "$stage/"
           Copy-Item presets/README.md "$stage/PRESETS-README.md"
           Copy-Item fonts/OFL-*.txt "$stage/"

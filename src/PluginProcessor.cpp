@@ -162,6 +162,12 @@ OpenAlphaJuno2Processor::OpenAlphaJuno2Processor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "OpenAlphaJuno2State", createParameterLayout()) {
     mappedNoteForInput_.fill(-1);
+    romNoteBoard_.fill(-1);
+    romBoards_[0] = &board_;
+    for (int i = 0; i < kRomBoards - 1; ++i) {
+        extraBoards_[static_cast<size_t>(i)] = std::make_unique<aj2::Aj2Board>();
+        romBoards_[static_cast<size_t>(i + 1)] = extraBoards_[static_cast<size_t>(i)].get();
+    }
     ccMasterVol_ = midiCc_.findEntry("master_volume");
     ccPortaTime_ = midiCc_.findEntry("porta_time");
     ccModSens_ = midiCc_.findEntry("mod_sens");
@@ -201,7 +207,8 @@ OpenAlphaJuno2Processor::OpenAlphaJuno2Processor()
     {
         std::lock_guard<std::mutex> lock(boardMutex_);
         standalone_.setSampleRate(sampleRate_);
-        board_.setSampleRate(sampleRate_);
+        for (auto* brd : romBoards_)
+            brd->setSampleRate(sampleRate_);
         writeMemoryAndCartToBoardLocked();
         if (startupBank != nullptr && !startupBank->tones.empty()) {
             const bool isAlanM = (startupBank->id == "alan_m");
@@ -265,7 +272,8 @@ void OpenAlphaJuno2Processor::loadBundledPresetBanks() {
 void OpenAlphaJuno2Processor::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
     std::lock_guard<std::mutex> lock(boardMutex_);
     sampleRate_ = std::max(8000.0, sampleRate);
-    board_.setSampleRate(sampleRate_);
+    for (auto* brd : romBoards_)
+        brd->setSampleRate(sampleRate_);
     standalone_.setSampleRate(sampleRate_);
     unisonEnsemble_.prepare(sampleRate_);
     safetyLimiter_.prepare(sampleRate_);
@@ -373,9 +381,8 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
                 pitchBend_ = std::clamp(cmd.f1, -1.0f, 1.0f);
                 if (board_.isRomLoaded()) {
                     const int pb14 = std::clamp(static_cast<int>(std::lround((pitchBend_ + 1.0f) * 8191.5f)), 0, 16383);
-                    const uint8_t msg[3] = { static_cast<uint8_t>(0xE0 | board_.midiChannel()),
-                                             static_cast<uint8_t>(pb14 & 0x7F), static_cast<uint8_t>((pb14 >> 7) & 0x7F) };
-                    board_.sendMidiMessage(msg, 3);
+                    const uint8_t msg[3] = { 0xE0, static_cast<uint8_t>(pb14 & 0x7F), static_cast<uint8_t>((pb14 >> 7) & 0x7F) };
+                    sendRomCtrlMsgLocked(msg, 3);
                     break;
                 }
                 standalone_.setPitchBend(pitchBend_);
@@ -385,8 +392,8 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
                 modWheel_ = std::clamp(cmd.f1, 0.0f, 1.0f);
                 if (board_.isRomLoaded()) {
                     const uint8_t v = static_cast<uint8_t>(std::lround(modWheel_ * 127.0f));
-                    const uint8_t msg[3] = { static_cast<uint8_t>(0xB0 | board_.midiChannel()), 1, v };
-                    board_.sendMidiMessage(msg, 3);
+                    const uint8_t msg[3] = { 0xB0, 1, v };
+                    sendRomCtrlMsgLocked(msg, 3);
                     break;
                 }
                 standalone_.setModWheel(modWheel_);
@@ -396,8 +403,8 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
                 aftertouch_ = std::clamp(cmd.f1, 0.0f, 1.0f);
                 if (board_.isRomLoaded()) {
                     const uint8_t v = static_cast<uint8_t>(std::lround(aftertouch_ * 127.0f));
-                    const uint8_t msg[2] = { static_cast<uint8_t>(0xD0 | board_.midiChannel()), v };
-                    board_.sendMidiMessage(msg, 2);
+                    const uint8_t msg[2] = { 0xD0, v };
+                    sendRomCtrlMsgLocked(msg, 2);
                     break;
                 }
                 standalone_.setAftertouch(aftertouch_);
@@ -405,15 +412,25 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
             }
             case UiCmd::Type::HoldPedal:
                 holdPedal_ = cmd.i1 != 0;
-                board_.setHoldPedal(holdPedal_);
+                for (int b = 0; b < kRomBoards; ++b) {
+                    romBoards_[static_cast<size_t>(b)]->setHoldPedal(holdPedal_);
+                    if (b > 0 && !boardAwake_[static_cast<size_t>(b)])
+                        boardCtrlDirty_[static_cast<size_t>(b)] = true;
+                    if (b > 0 && boardAwake_[static_cast<size_t>(b)] && !holdPedal_)
+                        boardKeepAwakeSamples_[static_cast<size_t>(b)] = std::max(boardKeepAwakeSamples_[static_cast<size_t>(b)],
+                                                                                  static_cast<int>(sampleRate_ * 0.08));
+                }
+                if (!holdPedal_) {
+                    romNoteSustainedMask_.fill(0);
+                    boardSustainedCount_.fill(0);
+                }
                 standalone_.setHoldPedal(holdPedal_);
                 break;
             case UiCmd::Type::PortaOn:
                 standalone_.setPortamentoOn(cmd.i1 != 0);
                 if (board_.isRomLoaded()) {
-                    const uint8_t msg[3] = { static_cast<uint8_t>(0xB0 | board_.midiChannel()), 65,
-                                             static_cast<uint8_t>(cmd.i1 != 0 ? 127 : 0) };
-                    board_.sendMidiMessage(msg, 3);
+                    const uint8_t msg[3] = { 0xB0, 65, static_cast<uint8_t>(cmd.i1 != 0 ? 127 : 0) };
+                    sendRomCtrlMsgLocked(msg, 3);
                 }
                 break;
             case UiCmd::Type::MemProtect:
@@ -454,9 +471,8 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
                 const int vel = std::clamp(cmd.i2, 0, 127);
                 activeNotes_[static_cast<size_t>(note)] = vel > 0;
                 if (board_.isRomLoaded()) {
-                    const uint8_t st = static_cast<uint8_t>((vel > 0 ? 0x90 : 0x80) | board_.midiChannel());
-                    const uint8_t msg[3] = { st, static_cast<uint8_t>(note), static_cast<uint8_t>(vel) };
-                    board_.sendMidiMessage(msg, 3);
+                    if (vel > 0) sendNoteOnToRomLocked(note, vel);
+                    if (vel == 0) sendNoteOffToRomLocked(note);
                     break;
                 }
                 if (vel > 0) standalone_.noteOn(note, vel);
@@ -469,9 +485,8 @@ void OpenAlphaJuno2Processor::drainUiCommandsLocked() {
                 for (int n : kChord) {
                     activeNotes_[static_cast<size_t>(n)] = vel > 0;
                     if (board_.isRomLoaded()) {
-                        const uint8_t st = static_cast<uint8_t>((vel > 0 ? 0x90 : 0x80) | board_.midiChannel());
-                        const uint8_t msg[3] = { st, static_cast<uint8_t>(n), static_cast<uint8_t>(vel) };
-                        board_.sendMidiMessage(msg, 3);
+                        if (vel > 0) sendNoteOnToRomLocked(n, vel);
+                        if (vel == 0) sendNoteOffToRomLocked(n);
                         continue;
                     }
                     if (vel > 0) standalone_.noteOn(n, vel);
@@ -518,8 +533,198 @@ void OpenAlphaJuno2Processor::feedRomParamsLocked(int maxQueuedBytes) {
         romParamHead_ = (romParamHead_ + 1) % aj2::kToneParamCount;
         --romParamCount_;
         romParamWaiting_[param] = false;
-        const auto ipr = aj2::encodeIpr(param, romParamValue_[param], board_.midiChannel());
+        const uint8_t val = romParamValue_[param];
+        const auto ipr = aj2::encodeIpr(param, val, board_.midiChannel());
         board_.sendMidiMessage(ipr.data(), ipr.size());
+        for (int b = 1; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            if (!boardAwake_[bi]) {
+                boardToneDirty_[bi] = true;
+                continue;
+            }
+            const auto bIpr = aj2::encodeIpr(param, val, romBoards_[bi]->midiChannel());
+            romBoards_[bi]->sendMidiMessage(bIpr.data(), bIpr.size());
+        }
+    }
+}
+
+void OpenAlphaJuno2Processor::sendExtraRomToneMsgLocked(const uint8_t* data, size_t len) {
+    if (data == nullptr || len == 0)
+        return;
+    for (int b = 1; b < kRomBoards; ++b) {
+        const size_t bi = static_cast<size_t>(b);
+        if (!boardAwake_[bi]) {
+            boardToneDirty_[bi] = true;
+            continue;
+        }
+        romBoards_[bi]->sendMidiMessage(data, len);
+    }
+}
+
+void OpenAlphaJuno2Processor::sendRomCtrlMsgLocked(const uint8_t* data, size_t len, bool preserveChannel) {
+    if (data == nullptr || len == 0 || !board_.isRomLoaded())
+        return;
+    for (int b = 0; b < kRomBoards; ++b) {
+        const size_t bi = static_cast<size_t>(b);
+        if (b > 0 && !boardAwake_[bi]) {
+            boardCtrlDirty_[bi] = true;
+            continue;
+        }
+        if (preserveChannel || (data[0] & 0x80u) == 0u || data[0] >= 0xF0u) {
+            romBoards_[bi]->sendMidiMessage(data, len);
+            continue;
+        }
+        uint8_t buf[16]{};
+        const size_t n = std::min(len, sizeof(buf));
+        std::memcpy(buf, data, n);
+        buf[0] = static_cast<uint8_t>((buf[0] & 0xF0u) | romBoards_[bi]->midiChannel());
+        romBoards_[bi]->sendMidiMessage(buf, n);
+    }
+}
+
+void OpenAlphaJuno2Processor::sendNoteOnToRomLocked(int note, int vel) {
+    const size_t nIdx = static_cast<size_t>(note);
+    int chosen = romNoteBoard_[nIdx];
+    if (chosen < 0 && board_.leds().chordMemory)
+        chosen = 0;
+    if (chosen < 0) {
+        std::array<int, kRomBoards> loads{};
+        for (int b = 0; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            int sounding = 0;
+            if (b == 0 || boardAwake_[bi]) {
+                for (int v = 0; v < aj2::Aj2Analog::kVoices; ++v)
+                    sounding += romBoards_[bi]->analog().voiceTelemetry(v).active ? 1 : 0;
+            }
+            loads[bi] = std::max(boardHeldCount_[bi] + boardSustainedCount_[bi], sounding);
+        }
+        // Prefer the least-busy already-awake board with a free voice so <=6-voice play keeps extra boards asleep.
+        int bestAwakeLoad = aj2::Aj2Analog::kVoices;
+        for (int b = 0; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            if ((b == 0 || boardAwake_[bi]) && loads[bi] < bestAwakeLoad) {
+                bestAwakeLoad = loads[bi];
+                chosen = b;
+            }
+        }
+        if (chosen < 0) {
+            for (int b = 1; b < kRomBoards; ++b) {
+                if (!boardAwake_[static_cast<size_t>(b)]) {
+                    chosen = b;
+                    break;
+                }
+            }
+        }
+        if (chosen < 0) {
+            int bestHeld = 1000;
+            for (int step = 0; step < kRomBoards; ++step) {
+                const int b = (romRrCursor_ + step) % kRomBoards;
+                const int held = boardHeldCount_[static_cast<size_t>(b)] + boardSustainedCount_[static_cast<size_t>(b)];
+                if (held < bestHeld) {
+                    bestHeld = held;
+                    chosen = b;
+                }
+            }
+            romRrCursor_ = (chosen + 1) % kRomBoards;
+        }
+    }
+
+    const size_t bi = static_cast<size_t>(chosen);
+    auto& brd = *romBoards_[bi];
+    if (chosen > 0 && !boardAwake_[bi]) {
+        boardAwake_[bi] = true;
+        bool didSync = false;
+        if (boardToneDirty_[bi]) {
+            auto tone = board_.readEditBufferTone();
+            for (int p = 0; p < aj2::kToneParamCount; ++p) {
+                if (romParamWaiting_[static_cast<size_t>(p)])
+                    tone.params[static_cast<size_t>(p)] = romParamValue_[static_cast<size_t>(p)];
+            }
+            const auto apr = aj2::encodeApr(tone, brd.midiChannel(), true);
+            brd.sendMidiMessage(apr.data(), apr.size());
+            brd.setPortamentoTime(tone.portaTime);
+            brd.setModSens(tone.modSens);
+            boardToneDirty_[bi] = false;
+            didSync = true;
+        }
+        if (boardCtrlDirty_[bi]) {
+            const uint8_t ch = brd.midiChannel();
+            const int pb14 = std::clamp(static_cast<int>(std::lround((pitchBend_ + 1.0f) * 8191.5f)), 0, 16383);
+            const uint8_t mw = static_cast<uint8_t>(std::lround(modWheel_ * 127.0f));
+            const uint8_t at = static_cast<uint8_t>(std::lround(aftertouch_ * 127.0f));
+            const uint8_t portaVal = board_.leds().portamento ? 127 : 0;
+            const uint8_t holdVal = holdPedal_ ? 127 : 0;
+            brd.setHoldPedal(holdPedal_);
+            const uint8_t syncBytes[17] = {
+                static_cast<uint8_t>(0xE0 | ch), static_cast<uint8_t>(pb14 & 0x7F), static_cast<uint8_t>((pb14 >> 7) & 0x7F),
+                static_cast<uint8_t>(0xB0 | ch), 1, mw,
+                static_cast<uint8_t>(0xD0 | ch), at,
+                static_cast<uint8_t>(0xB0 | ch), 7, midiVolCc_,
+                static_cast<uint8_t>(0xB0 | ch), 65, portaVal,
+                static_cast<uint8_t>(0xB0 | ch), 64, holdVal
+            };
+            brd.sendMidiMessage(syncBytes, sizeof(syncBytes));
+            boardCtrlDirty_[bi] = false;
+            didSync = true;
+        }
+        if (didSync) {
+            int cyclesBudget = 120000;
+            while (brd.midiInQueued() > 0 && cyclesBudget > 0) {
+                brd.runCycles(512);
+                cyclesBudget -= 512;
+            }
+            brd.runMs(4.5);
+        }
+    }
+
+    if (romNoteBoard_[nIdx] < 0) {
+        romNoteBoard_[nIdx] = static_cast<int8_t>(chosen);
+        ++boardHeldCount_[bi];
+    }
+    const uint8_t bit = static_cast<uint8_t>(1u << chosen);
+    if ((romNoteSustainedMask_[nIdx] & bit) != 0u) {
+        romNoteSustainedMask_[nIdx] &= static_cast<uint8_t>(~bit);
+        if (boardSustainedCount_[bi] > 0) --boardSustainedCount_[bi];
+    }
+
+    const uint8_t raw[3] = { static_cast<uint8_t>(0x90 | brd.midiChannel()),
+                             static_cast<uint8_t>(note), static_cast<uint8_t>(vel) };
+    brd.sendMidiMessage(raw, 3);
+    if (chosen > 0) {
+        boardKeepAwakeSamples_[bi] = std::max(boardKeepAwakeSamples_[bi], static_cast<int>(sampleRate_ * 0.12));
+        boardTailSamples_[bi] = std::max(boardTailSamples_[bi], static_cast<int>(sampleRate_ * 0.025));
+    }
+}
+
+void OpenAlphaJuno2Processor::sendNoteOffToRomLocked(int note) {
+    const size_t nIdx = static_cast<size_t>(note);
+    const int owner = romNoteBoard_[nIdx];
+    if (owner >= 0 && owner < kRomBoards) {
+        const size_t ob = static_cast<size_t>(owner);
+        const uint8_t raw[3] = { static_cast<uint8_t>(0x80 | romBoards_[ob]->midiChannel()),
+                                 static_cast<uint8_t>(note), 0 };
+        romBoards_[ob]->sendMidiMessage(raw, 3);
+        romNoteBoard_[nIdx] = -1;
+        if (boardHeldCount_[ob] > 0) --boardHeldCount_[ob];
+        if (holdPedal_) {
+            const uint8_t bit = static_cast<uint8_t>(1u << owner);
+            if ((romNoteSustainedMask_[nIdx] & bit) == 0u) {
+                romNoteSustainedMask_[nIdx] |= bit;
+                ++boardSustainedCount_[ob];
+            }
+        }
+        if (owner > 0)
+            boardKeepAwakeSamples_[ob] = std::max(boardKeepAwakeSamples_[ob], static_cast<int>(sampleRate_ * 0.05));
+        return;
+    }
+    const uint8_t susMask = romNoteSustainedMask_[nIdx];
+    for (int b = 0; b < kRomBoards; ++b) {
+        const size_t bi = static_cast<size_t>(b);
+        if (b == 0 || ((susMask & static_cast<uint8_t>(1u << b)) != 0u && boardAwake_[bi])) {
+            const uint8_t raw[3] = { static_cast<uint8_t>(0x80 | romBoards_[bi]->midiChannel()),
+                                     static_cast<uint8_t>(note), 0 };
+            romBoards_[bi]->sendMidiMessage(raw, 3);
+        }
     }
 }
 
@@ -533,6 +738,15 @@ void OpenAlphaJuno2Processor::applyToneToActiveEngineLocked(const aj2::Tone& ton
         feedRomParamsLocked(kAllQueuedParams);
         const auto apr = aj2::encodeApr(tone, board_.midiChannel(), tone.hasExtPerf);
         board_.sendMidiMessage(apr.data(), apr.size());
+        for (int b = 1; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            if (!boardAwake_[bi]) {
+                boardToneDirty_[bi] = true;
+                continue;
+            }
+            const auto bApr = aj2::encodeApr(tone, romBoards_[bi]->midiChannel(), tone.hasExtPerf);
+            romBoards_[bi]->sendMidiMessage(bApr.data(), bApr.size());
+        }
     }
     ++editGen_;
 }
@@ -660,7 +874,8 @@ void OpenAlphaJuno2Processor::syncApvtsToEngineLocked() {
     if (suppressApvtsPush_.load(std::memory_order_acquire))
         return;
     const float masterGain = std::clamp(MidiCcMapping::valueForEntry(ccMasterVol_), 0.0f, 1.5f);
-    board_.setMasterVolume(std::min(1.0f, masterGain));
+    for (auto* brd : romBoards_)
+        brd->setMasterVolume(std::min(1.0f, masterGain));
     standalone_.setMasterVolume(std::min(1.0f, masterGain));
 
     for (int i = 0; i < aj2::kToneParamCount; ++i) {
@@ -684,33 +899,37 @@ void OpenAlphaJuno2Processor::syncApvtsToEngineLocked() {
         lastPortaTimeUi_ = pt;
         standalone_.setPortamentoTime(static_cast<uint8_t>(pt));
         if (board_.isRomLoaded()) {
-            board_.setPortamentoTime(static_cast<uint8_t>(pt));
-            const uint8_t cc5[3] = { static_cast<uint8_t>(0xB0 | board_.midiChannel()), 5, static_cast<uint8_t>(pt) };
-            board_.sendMidiMessage(cc5, 3);
+            for (auto* brd : romBoards_)
+                brd->setPortamentoTime(static_cast<uint8_t>(pt));
+            const uint8_t cc5[3] = { 0xB0, 5, static_cast<uint8_t>(pt) };
+            sendRomCtrlMsgLocked(cc5, 3);
         }
     }
     const int ms = std::clamp(juce::roundToInt(MidiCcMapping::valueForEntry(ccModSens_)), 0, 127);
     if (ms != lastModSensUi_) {
         lastModSensUi_ = ms;
         standalone_.setModSens(static_cast<uint8_t>(ms));
-        if (board_.isRomLoaded())
-            board_.setModSens(static_cast<uint8_t>(ms));
+        if (board_.isRomLoaded()) {
+            for (auto* brd : romBoards_)
+                brd->setModSens(static_cast<uint8_t>(ms));
+        }
     }
     const bool po = MidiCcMapping::valueForEntry(ccPortaOn_) > 0.5f;
     if (po != lastPortaOnUi_) {
         lastPortaOnUi_ = po;
         standalone_.setPortamentoOn(po);
         if (board_.isRomLoaded()) {
-            const uint8_t cc65[3] = { static_cast<uint8_t>(0xB0 | board_.midiChannel()), 65,
-                                      static_cast<uint8_t>(po ? 127 : 0) };
-            board_.sendMidiMessage(cc65, 3);
+            const uint8_t cc65[3] = { 0xB0, 65, static_cast<uint8_t>(po ? 127 : 0) };
+            sendRomCtrlMsgLocked(cc65, 3);
         }
     }
     const float tune = std::clamp(MidiCcMapping::valueForEntry(ccMasterTune_), 430.0f, 454.0f);
     if (std::abs(tune - lastMasterTuneUi_) > 0.01f) {
         lastMasterTuneUi_ = tune;
         standalone_.setMasterTuneHz(static_cast<double>(tune));
-        board_.analog().setDcoPitchScale((12000000.0 / 134217728.0) * (static_cast<double>(tune) / 440.0));
+        const double pitchScale = (12000000.0 / 134217728.0) * (static_cast<double>(tune) / 440.0);
+        for (auto* brd : romBoards_)
+            brd->analog().setDcoPitchScale(pitchScale);
     }
 }
 
@@ -721,6 +940,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
         if (board_.isRomLoaded()) {
             feedRomParamsLocked(kAllQueuedParams);
             board_.sendMidiMessage(raw, sz);
+            sendExtraRomToneMsgLocked(raw, sz);
             return;
         }
         // Zero-allocation RT-safe handling for Alpha Juno IPR (0x36) and APR (0x35) frames.
@@ -776,52 +996,70 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             aftertouch_ = 0.0f;
             holdPedal_ = false;
             midiCc_.clearPerformance();
-            board_.setHoldPedal(false);
+            romNoteSustainedMask_.fill(0);
+            boardSustainedCount_.fill(0);
             standalone_.setPitchBend(0.0f);
             standalone_.setModWheel(0.0f);
             standalone_.setAftertouch(0.0f);
             standalone_.setHoldPedal(false);
-            if (board_.isRomLoaded()) {
+            for (int b = 0; b < kRomBoards; ++b) {
+                const size_t bi = static_cast<size_t>(b);
+                auto& brd = *romBoards_[bi];
+                brd.setHoldPedal(false);
+                if (!brd.isRomLoaded())
+                    continue;
+                if (b > 0 && !boardAwake_[bi]) {
+                    boardCtrlDirty_[bi] = true;
+                    continue;
+                }
                 // The firmware ignores CC 121, so send the resets that it handles.
-                const uint8_t ch = board_.midiChannel();
+                const uint8_t ch = brd.midiChannel();
                 const uint8_t resets[11] = { static_cast<uint8_t>(0xB0 | ch), 64, 0, static_cast<uint8_t>(0xE0 | ch), 0, 64,
                                              static_cast<uint8_t>(0xB0 | ch), 1, 0, static_cast<uint8_t>(0xD0 | ch), 0 };
-                board_.sendMidiMessage(resets, sizeof(resets));
+                brd.sendMidiMessage(resets, sizeof(resets));
+                if (b > 0)
+                    boardKeepAwakeSamples_[bi] = std::max(boardKeepAwakeSamples_[bi], static_cast<int>(sampleRate_ * 0.08));
             }
         }
         if (cc == 1) { modWheel_ = static_cast<float>(val) / 127.0f; standalone_.setModWheel(modWheel_); }
         if (cc == 5) { standalone_.setPortamentoTime(static_cast<uint8_t>(val)); }
-        if (cc == 7) { standalone_.setMidiVolume(static_cast<uint8_t>(val)); }
+        if (cc == 7) { midiVolCc_ = static_cast<uint8_t>(val & 0x7F); standalone_.setMidiVolume(midiVolCc_); }
         if (cc == 64) {
             const bool down = rt.sustainInverted ? (val < 64) : (val >= 64);
             holdPedal_ = down;
-            board_.setHoldPedal(down);
+            for (auto* brd : romBoards_)
+                brd->setHoldPedal(down);
             standalone_.setHoldPedal(down);
             // The firmware also holds on a MIDI CC 64, so it gets the inverted state, not the raw value.
             const uint8_t hold[3] = { msg.getRawData()[0], 64, static_cast<uint8_t>(down ? 127 : 0) };
-            if (board_.isRomLoaded())
-                board_.sendMidiMessage(hold, 3);
+            sendRomCtrlMsgLocked(hold, 3, true);
+            if (!down) {
+                romNoteSustainedMask_.fill(0);
+                boardSustainedCount_.fill(0);
+                for (int b = 1; b < kRomBoards; ++b) {
+                    const size_t bi = static_cast<size_t>(b);
+                    if (boardAwake_[bi])
+                        boardKeepAwakeSamples_[bi] = std::max(boardKeepAwakeSamples_[bi], static_cast<int>(sampleRate_ * 0.08));
+                }
+            }
             return;
         }
         if (cc == 65) { standalone_.setPortamentoOn(val >= 64); }
         if (cc == 120 || cc == 123) { sendPanicLocked(); return; }
-        if (board_.isRomLoaded())
-            board_.sendMidiMessage(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()));
+        sendRomCtrlMsgLocked(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()), true);
         return;
     }
 
     if (msg.isPitchWheel()) {
         pitchBend_ = std::clamp((static_cast<float>(msg.getPitchWheelValue()) - 8192.0f) / 8192.0f, -1.0f, 1.0f);
         standalone_.setPitchBend(pitchBend_);
-        if (board_.isRomLoaded())
-            board_.sendMidiMessage(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()));
+        sendRomCtrlMsgLocked(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()), true);
         return;
     }
     if (msg.isChannelPressure()) {
         aftertouch_ = static_cast<float>(msg.getChannelPressureValue()) / 127.0f;
         standalone_.setAftertouch(aftertouch_);
-        if (board_.isRomLoaded())
-            board_.sendMidiMessage(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()));
+        sendRomCtrlMsgLocked(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()), true);
         return;
     }
     if (msg.isProgramChange()) {
@@ -831,6 +1069,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
         if (board_.isRomLoaded()) {
             feedRomParamsLocked(kAllQueuedParams);
             board_.sendMidiMessage(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()));
+            sendExtraRomToneMsgLocked(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()));
             return;
         }
         const int group = prog / 64;
@@ -849,9 +1088,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
         const int vel = std::clamp(static_cast<int>(msg.getVelocity()), 1, 127);
         activeNotes_[static_cast<size_t>(mapped)] = true;
         if (board_.isRomLoaded()) {
-            const uint8_t raw[3] = { static_cast<uint8_t>(0x90 | board_.midiChannel()),
-                                     static_cast<uint8_t>(mapped), static_cast<uint8_t>(vel) };
-            board_.sendMidiMessage(raw, 3);
+            sendNoteOnToRomLocked(mapped, vel);
             return;
         }
         standalone_.noteOn(mapped, vel);
@@ -865,9 +1102,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
         mappedNoteForInput_[static_cast<size_t>(rawNote)] = -1;
         activeNotes_[static_cast<size_t>(mapped)] = false;
         if (board_.isRomLoaded()) {
-            const uint8_t raw[3] = { static_cast<uint8_t>(0x80 | board_.midiChannel()),
-                                     static_cast<uint8_t>(mapped), 0 };
-            board_.sendMidiMessage(raw, 3);
+            sendNoteOffToRomLocked(mapped);
             return;
         }
         standalone_.noteOff(mapped);
@@ -899,14 +1134,28 @@ void OpenAlphaJuno2Processor::emitMidiClockIfNeededLocked(int numSamples, double
 void OpenAlphaJuno2Processor::sendPanicLocked() {
     activeNotes_.fill(false);
     mappedNoteForInput_.fill(-1);
+    romNoteBoard_.fill(-1);
+    romNoteSustainedMask_.fill(0);
+    boardHeldCount_.fill(0);
+    boardSustainedCount_.fill(0);
     holdPedal_ = false;
-    board_.setHoldPedal(false);
     standalone_.allNotesOff();
-    if (board_.isRomLoaded()) {
-        const uint8_t ch = board_.midiChannel();
+    for (int b = 0; b < kRomBoards; ++b) {
+        const size_t bi = static_cast<size_t>(b);
+        auto& brd = *romBoards_[bi];
+        brd.setHoldPedal(false);
+        if (!brd.isRomLoaded())
+            continue;
+        if (b > 0 && !boardAwake_[bi]) {
+            boardCtrlDirty_[bi] = true;
+            continue;
+        }
+        const uint8_t ch = brd.midiChannel();
         // The firmware keeps notes held by a MIDI CC 64 through CC 123, so release the pedal first.
         const uint8_t msg[6] = { static_cast<uint8_t>(0xB0 | ch), 64, 0, static_cast<uint8_t>(0xB0 | ch), 123, 0 };
-        board_.sendMidiMessage(msg, 6);
+        brd.sendMidiMessage(msg, 6);
+        if (b > 0)
+            boardKeepAwakeSamples_[bi] = std::max(boardKeepAwakeSamples_[bi], static_cast<int>(sampleRate_ * 0.08));
     }
 }
 
@@ -969,9 +1218,21 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
         const bool useRom = board_.isRomLoaded();
         for (int i = 0; i < count; ++i) {
             float l = 0.0f, r = 0.0f;
-            // Less than one IPR message waits in the link, so a note waits behind one or two of them.
-            if (useRom && romParamCount_ > 0) feedRomParamsLocked(kIprBytes);
-            if (useRom) board_.renderSample(l, r);
+            if (useRom) {
+                // Less than one IPR message waits in the link, so a note waits behind one or two of them.
+                if (romParamCount_ > 0) feedRomParamsLocked(kIprBytes);
+                board_.renderSample(l, r);
+                for (int b = 1; b < kRomBoards; ++b) {
+                    if (!boardAwake_[static_cast<size_t>(b)])
+                        continue;
+                    float bl = 0.0f, br = 0.0f;
+                    romBoards_[static_cast<size_t>(b)]->renderSample(bl, br);
+                    l += bl;
+                    r += br;
+                }
+                romMixScope_[static_cast<size_t>(romMixScopePos_)] = 0.5f * (l + r);
+                romMixScopePos_ = (romMixScopePos_ + 1) & (aj2::Aj2Analog::kScopeSize - 1);
+            }
             if (!useRom) standalone_.renderSample(l, r);
             outL[start + i] = l;
             if (outR != outL) outR[start + i] = r;
@@ -1022,6 +1283,34 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const float* tapPtrs[2] = { outL, outR };
     bridge.tapAudioBlock(tapPtrs, 2, numSamples);
 
+    if (board_.isRomLoaded()) {
+        for (int b = 1; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            if (!boardAwake_[bi])
+                continue;
+            boardKeepAwakeSamples_[bi] = std::max(0, boardKeepAwakeSamples_[bi] - numSamples);
+            bool anyVoiceActive = false;
+            for (int v = 0; v < aj2::Aj2Analog::kVoices; ++v) {
+                if (romBoards_[bi]->analog().voiceTelemetry(v).vcaCv > 1.0e-5f) {
+                    anyVoiceActive = true;
+                    break;
+                }
+            }
+            const bool busy = (boardHeldCount_[bi] > 0)
+                           || (boardSustainedCount_[bi] > 0)
+                           || (boardKeepAwakeSamples_[bi] > 0)
+                           || (romBoards_[bi]->midiInQueued() > 0)
+                           || anyVoiceActive;
+            if (busy) {
+                boardTailSamples_[bi] = static_cast<int>(sampleRate_ * 0.025);
+                continue;
+            }
+            boardTailSamples_[bi] = std::max(0, boardTailSamples_[bi] - numSamples);
+            if (boardTailSamples_[bi] <= 0)
+                boardAwake_[bi] = false;
+        }
+    }
+
     if (board_.isRomLoaded() && ++romSyncDecim_ >= 12) {
         romSyncDecim_ = 0;
         const auto cur = board_.readEditBufferTone();
@@ -1039,7 +1328,42 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
                 setActiveBankMetaLocked("memory", "Memory (M11-M88)", slot);
             ++editGen_;
         }
+        const bool curPorta = board_.leds().portamento;
+        if (curPorta != prevRomPorta_) {
+            prevRomPorta_ = curPorta;
+            const uint8_t val = static_cast<uint8_t>(curPorta ? 127 : 0);
+            for (int b = 1; b < kRomBoards; ++b) {
+                const size_t bi = static_cast<size_t>(b);
+                if (!boardAwake_[bi]) {
+                    boardCtrlDirty_[bi] = true;
+                    continue;
+                }
+                const uint8_t msg[3] = { static_cast<uint8_t>(0xB0 | romBoards_[bi]->midiChannel()), 65, val };
+                romBoards_[bi]->sendMidiMessage(msg, 3);
+            }
+        }
         if (cur.params != prevRomParams_) {
+            int diffCount = 0;
+            for (int p = 0; p < aj2::kToneParamCount; ++p)
+                diffCount += (cur.params[static_cast<size_t>(p)] != prevRomParams_[static_cast<size_t>(p)]) ? 1 : 0;
+            for (int b = 1; b < kRomBoards; ++b) {
+                const size_t bi = static_cast<size_t>(b);
+                if (!boardAwake_[bi]) {
+                    boardToneDirty_[bi] = true;
+                    continue;
+                }
+                if (diffCount <= 3) {
+                    for (int p = 0; p < aj2::kToneParamCount; ++p) {
+                        if (cur.params[static_cast<size_t>(p)] == prevRomParams_[static_cast<size_t>(p)])
+                            continue;
+                        const auto ipr = aj2::encodeIpr(static_cast<uint8_t>(p), cur.params[static_cast<size_t>(p)], romBoards_[bi]->midiChannel());
+                        romBoards_[bi]->sendMidiMessage(ipr.data(), ipr.size());
+                    }
+                    continue;
+                }
+                const auto apr = aj2::encodeApr(cur, romBoards_[bi]->midiChannel(), true);
+                romBoards_[bi]->sendMidiMessage(apr.data(), apr.size());
+            }
             prevRomParams_ = cur.params;
             syncLastToneUiLocked(cur);
             ++editGen_;
@@ -1114,10 +1438,25 @@ void OpenAlphaJuno2Processor::refreshSnapshotLocked() {
     const auto& analog = useRom ? board_.analog() : standalone_.analog();
     s.hpfStep = analog.hpfStep();
     s.chorusOn = analog.chorusEnabled();
-    for (int i = 0; i < 6; ++i)
-        s.voices[static_cast<size_t>(i)] = analog.voiceTelemetry(i);
-    // 4x stride over 1024-sample ring gives ~21 ms window (2-4 full cycles on the side-bay scope).
-    analog.copyScopeSamplesStrided(s.scope.data(), static_cast<int>(s.scope.size()), 4);
+    if (useRom) {
+        for (int b = 0; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            for (int v = 0; v < aj2::Aj2Analog::kVoices; ++v)
+                s.voices[bi * static_cast<size_t>(aj2::Aj2Analog::kVoices) + static_cast<size_t>(v)] = romBoards_[bi]->analog().voiceTelemetry(v);
+        }
+        constexpr int kScopeStride = 4;
+        const int count = static_cast<int>(s.scope.size());
+        const int span = std::min(aj2::Aj2Analog::kScopeSize, count * kScopeStride);
+        const int start = (romMixScopePos_ - span + aj2::Aj2Analog::kScopeSize) % aj2::Aj2Analog::kScopeSize;
+        for (int i = 0; i < count; ++i)
+            s.scope[static_cast<size_t>(i)] = romMixScope_[static_cast<size_t>((start + i * kScopeStride) % aj2::Aj2Analog::kScopeSize)];
+    }
+    if (!useRom) {
+        for (int i = 0; i < aj2::Aj2Analog::kMaxVoices; ++i)
+            s.voices[static_cast<size_t>(i)] = analog.voiceTelemetry(i);
+        // 4x stride over 1024-sample ring gives ~21 ms window (2-4 full cycles on the side-bay scope).
+        analog.copyScopeSamplesStrided(s.scope.data(), static_cast<int>(s.scope.size()), 4);
+    }
     s.peakL = demoFrozen_ ? 0.52f : safetyLimiter_.peakL();
     s.peakR = demoFrozen_ ? 0.48f : safetyLimiter_.peakR();
     s.limiterGrDb = safetyLimiter_.gainReductionDb();
@@ -1168,9 +1507,34 @@ bool OpenAlphaJuno2Processor::loadRomFromMemory(const uint8_t* data, size_t size
         tapHw(aj2::Button::Num1);
         romParamCount_ = 0;
         romParamWaiting_.fill(false);
+        romNoteBoard_.fill(-1);
+        romNoteSustainedMask_.fill(0);
+        boardHeldCount_.fill(0);
+        boardSustainedCount_.fill(0);
+        boardKeepAwakeSamples_.fill(0);
+        boardTailSamples_.fill(0);
+        romRrCursor_ = 0;
+        romMixScope_.fill(0.0f);
+        romMixScopePos_ = 0;
+        const auto bootState = board_.saveState();
+        const float masterGain = std::clamp(MidiCcMapping::valueForEntry(ccMasterVol_), 0.0f, 1.5f);
+        const double pitchScale = (12000000.0 / 134217728.0) * (static_cast<double>(lastMasterTuneUi_) / 440.0);
+        for (int b = 1; b < kRomBoards; ++b) {
+            const size_t bi = static_cast<size_t>(b);
+            romBoards_[bi]->loadRom(data, size);
+            romBoards_[bi]->loadState(bootState.data(), bootState.size());
+            romBoards_[bi]->setSampleRate(sampleRate_);
+            romBoards_[bi]->setMasterVolume(std::min(1.0f, masterGain));
+            romBoards_[bi]->analog().setDcoPitchScale(pitchScale);
+            romBoards_[bi]->runMs(15.0);
+            boardAwake_[bi] = false;
+            boardToneDirty_[bi] = false;
+            boardCtrlDirty_[bi] = false;
+        }
         prevRomParams_ = board_.readEditBufferTone().params;
         prevRomPatchCode_ = board_.currentPatchCode();
         prevRomCart_ = board_.isCartridgeSelected();
+        prevRomPorta_ = board_.leds().portamento;
         for (int i = 0; i < aj2::kToneParamCount; ++i)
             lastToneUi_[static_cast<size_t>(i)] = aj2::sysexToUiValue(i, prevRomParams_[static_cast<size_t>(i)]);
         setActiveBankMetaLocked("alan_m", "Alan M Bank A", 0);
@@ -1298,6 +1662,7 @@ bool OpenAlphaJuno2Processor::importSysexBytes(const uint8_t* data, size_t len, 
             if (board_.isRomLoaded()) {
                 feedRomParamsLocked(kAllQueuedParams);
                 board_.sendMidiMessage(data, len);
+                sendExtraRomToneMsgLocked(data, len);
             }
             ++editGen_;
             refreshSnapshotLocked();
@@ -1388,6 +1753,9 @@ bool OpenAlphaJuno2Processor::importNvramBackup(const juce::File& file) {
         if (!board_.loadNvramOnly(static_cast<const uint8_t*>(mb.getData()), mb.getSize()))
             return false;
         readMemoryAndCartFromBoardLocked(true);
+        writeMemoryAndCartToBoardLocked();
+        for (int b = 1; b < kRomBoards; ++b)
+            boardToneDirty_[static_cast<size_t>(b)] = true;
         setToastLocked("Restored SRAM + M-64C backup");
         refreshSnapshotLocked();
     }
@@ -1396,8 +1764,12 @@ bool OpenAlphaJuno2Processor::importNvramBackup(const juce::File& file) {
 }
 
 void OpenAlphaJuno2Processor::writeMemoryAndCartToBoardLocked() {
-    board_.seedMemoryBank({ memoryTones_.begin(), memoryTones_.end() });
-    board_.seedCartridgeBank({ cartTones_.begin(), cartTones_.end() });
+    const std::vector<aj2::Tone> mem(memoryTones_.begin(), memoryTones_.end());
+    const std::vector<aj2::Tone> cart(cartTones_.begin(), cartTones_.end());
+    for (auto* brd : romBoards_) {
+        brd->seedMemoryBank(mem);
+        brd->seedCartridgeBank(cart);
+    }
 }
 
 void OpenAlphaJuno2Processor::readMemoryAndCartFromBoardLocked(bool force) {
@@ -1531,6 +1903,16 @@ bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int 
             prevRomParams_ = romTone.params;
             prevRomPatchCode_ = board_.currentPatchCode();
             prevRomCart_ = board_.isCartridgeSelected();
+            for (int b = 1; b < kRomBoards; ++b) {
+                const size_t bi = static_cast<size_t>(b);
+                if (!boardAwake_[bi]) {
+                    boardToneDirty_[bi] = true;
+                    continue;
+                }
+                const auto apr = aj2::encodeApr(romTone, romBoards_[bi]->midiChannel(), true);
+                romBoards_[bi]->sendMidiMessage(apr.data(), apr.size());
+                romBoards_[bi]->runMs(60.0);
+            }
             syncLastToneUiLocked(romTone);
             standalone_.setTone(chosen);
             ++editGen_;
@@ -1539,6 +1921,10 @@ bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int 
             applyToneToActiveEngineLocked(chosen);
             if (board_.isRomLoaded()) {
                 board_.runMs(60.0);
+                for (int b = 1; b < kRomBoards; ++b) {
+                    if (boardAwake_[static_cast<size_t>(b)])
+                        romBoards_[static_cast<size_t>(b)]->runMs(60.0);
+                }
                 prevRomPatchCode_ = board_.currentPatchCode();
                 prevRomCart_ = board_.isCartridgeSelected();
             }
@@ -2042,8 +2428,10 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
         juce::MemoryOutputStream mos;
         if (juce::Base64::convertFromBase64(mos, b64)) {
             std::lock_guard<std::mutex> lock(boardMutex_);
-            if (board_.loadNvramOnly(static_cast<const uint8_t*>(mos.getData()), mos.getDataSize()))
+            if (board_.loadNvramOnly(static_cast<const uint8_t*>(mos.getData()), mos.getDataSize())) {
                 readMemoryAndCartFromBoardLocked(true);
+                writeMemoryAndCartToBoardLocked();
+            }
         }
     }
 
@@ -2099,9 +2487,14 @@ void OpenAlphaJuno2Processor::setStateInformation(const void* data, int sizeInBy
         applyToneToActiveEngineLocked(restoredTone);
         if (board_.isRomLoaded()) {
             board_.runMs(40.0);
+            for (int b = 1; b < kRomBoards; ++b) {
+                if (boardAwake_[static_cast<size_t>(b)])
+                    romBoards_[static_cast<size_t>(b)]->runMs(40.0);
+            }
             prevRomParams_ = board_.readEditBufferTone().params;
             prevRomPatchCode_ = board_.currentPatchCode();
             prevRomCart_ = board_.isCartridgeSelected();
+            prevRomPorta_ = board_.leds().portamento;
         }
         syncApvtsToEngineLocked();
         patchDirty_.store(false, std::memory_order_relaxed);

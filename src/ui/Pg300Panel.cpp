@@ -236,10 +236,10 @@ void Pg300Panel::syncFromSnapshot(const Aj2UiSnapshotPod& snap) {
                  || (std::abs(snap.peakR - lastSnap_.peakR) > 0.002f)
                  || (std::memcmp(snap.toneSysex.data(), lastSnap_.toneSysex.data(), snap.toneSysex.size()) != 0);
     if (!bayDirty) {
-        for (int v = 0; v < 6; ++v) {
-            if (snap.voices[static_cast<size_t>(v)].active != lastSnap_.voices[static_cast<size_t>(v)].active
-                || std::abs(snap.voices[static_cast<size_t>(v)].vcaCv - lastSnap_.voices[static_cast<size_t>(v)].vcaCv) > 0.01f
-                || snap.voices[static_cast<size_t>(v)].active) {
+        for (size_t v = 0; v < snap.voices.size(); ++v) {
+            if (snap.voices[v].active != lastSnap_.voices[v].active
+                || std::abs(snap.voices[v].vcaCv - lastSnap_.voices[v].vcaCv) > 0.01f
+                || snap.voices[v].active) {
                 bayDirty = true;
                 break;
             }
@@ -618,8 +618,9 @@ void Pg300Panel::paintScope(juce::Graphics& g, juce::Rectangle<float> r) const {
     g.strokePath(trace, juce::PathStrokeType(1.4f));
 
     static constexpr const char* kHpf[4] = { "BASS+", "FLAT", "236Hz", "754Hz" };
-    const juce::String status = juce::String::formatted("HPF: %s   CHORUS: %s   RATE: %d",
-        kHpf[lastSnap_.hpfStep & 3], lastSnap_.chorusOn ? "ON" : "OFF", lastSnap_.toneSysex[aj2::kChorusRate]);
+    const juce::String status = "HPF: " + juce::String(kHpf[lastSnap_.hpfStep & 3])
+        + "   CHORUS: " + juce::String(lastSnap_.chorusOn ? "ON" : "OFF")
+        + "   RATE: " + juce::String(static_cast<int>(lastSnap_.toneSysex[aj2::kChorusRate]));
     g.setColour(Palette::kTopBarMuted);
     g.setFont(look_.monoMedium(9.0f));
     g.drawText(status, plot.getX(), plot.getBottom() + 4.0f, plot.getWidth(), 12.0f, juce::Justification::centred, false);
@@ -631,18 +632,40 @@ void Pg300Panel::paintVoiceMeters(juce::Graphics& g, juce::Rectangle<float> r) c
     g.setColour(Palette::kBayBorder);
     g.drawRoundedRectangle(r, 4.0f, 1.0f);
 
+    int activeCount = 0;
+    std::array<int, 6> displayIdx{};
+    int shown = 0;
+    for (int v = 0; v < static_cast<int>(lastSnap_.voices.size()); ++v) {
+        if (!lastSnap_.voices[static_cast<size_t>(v)].active)
+            continue;
+        ++activeCount;
+        if (shown < 6)
+            displayIdx[static_cast<size_t>(shown++)] = v;
+    }
+    for (int v = 0; v < static_cast<int>(lastSnap_.voices.size()) && shown < 6; ++v) {
+        if (lastSnap_.voices[static_cast<size_t>(v)].active)
+            continue;
+        displayIdx[static_cast<size_t>(shown++)] = v;
+    }
+    std::sort(displayIdx.begin(), displayIdx.end());
+
     g.setColour(Palette::kTopBarMuted);
     g.setFont(look_.condensedBold(9.5f).withExtraKerningFactor(0.08f));
-    g.drawText("6-VOICE SILICON TELEMETRY (MB87123 / IR3R05)", r.getX() + 10.0f, r.getY() + 6.0f, 300.0f, 13.0f,
+    g.drawText("24-VOICE SILICON TELEMETRY (MB87123 / IR3R05)", r.getX() + 10.0f, r.getY() + 6.0f, 290.0f, 13.0f,
                juce::Justification::centredLeft, false);
+    g.setColour(activeCount > 0 ? Palette::kLcdElCenter : Palette::kTopBarMuted.withAlpha(0.7f));
+    g.setFont(look_.monoMedium(9.5f));
+    g.drawText(juce::String::formatted("%d/24", activeCount), r.getRight() - 56.0f, r.getY() + 6.0f, 46.0f, 13.0f,
+               juce::Justification::centredRight, false);
 
     const float rowH = (r.getHeight() - 34.0f) / 6.0f;
-    for (int v = 0; v < 6; ++v) {
-        const auto& vt = lastSnap_.voices[static_cast<size_t>(v)];
-        const float y = r.getY() + 26.0f + static_cast<float>(v) * rowH;
+    for (int row = 0; row < 6; ++row) {
+        const int vIdx = displayIdx[static_cast<size_t>(row)];
+        const auto& vt = lastSnap_.voices[static_cast<size_t>(vIdx)];
+        const float y = r.getY() + 26.0f + static_cast<float>(row) * rowH;
         g.setColour(vt.active ? Palette::kLcdElCenter : Palette::kTopBarMuted.withAlpha(0.6f));
         g.setFont(look_.monoMedium(10.0f));
-        const juce::String lbl = juce::String::formatted("V%d  %6.1f Hz", v + 1, vt.freqHz);
+        const juce::String lbl = juce::String::formatted("V%-2d %6.1f Hz", vIdx + 1, vt.freqHz);
         g.drawText(lbl, r.getX() + 12.0f, y, 108.0f, rowH - 2.0f, juce::Justification::centredLeft, false);
 
         const float bx = r.getX() + 124.0f;

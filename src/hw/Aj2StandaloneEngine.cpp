@@ -31,6 +31,7 @@ Aj2StandaloneEngine::Aj2StandaloneEngine() {
 
 void Aj2StandaloneEngine::reset() noexcept {
     analog_.reset();
+    analog_.setVoiceCount(kVoices);
     analog_.setUseDirectFreq(true);
     for (auto& v : voices_)
         v = Voice{};
@@ -56,6 +57,7 @@ void Aj2StandaloneEngine::setSampleRate(double sr) noexcept {
     sampleRate_ = std::max(8000.0, sr);
     ctrlInterval_ = std::max(8, static_cast<int>(std::round(sampleRate_ / 3000.0)));
     analog_.setSampleRate(sampleRate_);
+    analog_.setVoiceCount(kVoices);
     analog_.setUseDirectFreq(true);
 }
 
@@ -111,7 +113,7 @@ void Aj2StandaloneEngine::syncDcoWaveRegs() noexcept {
 void Aj2StandaloneEngine::setChordIntervals(const int* semitones, int count) noexcept {
     if (semitones == nullptr || count <= 0)
         return;
-    chordCount_ = std::clamp(count, 1, kVoices);
+    chordCount_ = std::clamp(count, 1, kMaxChordNotes);
     for (int i = 0; i < chordCount_; ++i)
         chordIntervals_[static_cast<size_t>(i)] = std::clamp(semitones[i], -24, 36);
 }
@@ -350,7 +352,9 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
     for (int i = 0; i < kVoices; ++i) {
         auto& v = voices_[static_cast<size_t>(i)];
         if (v.stage == EnvStage::Idle && v.gateLevel <= 1.5e-5f) {
-            analog_.writeDac(dacDpl(8 + i, 0), 0);
+            analog_.setVoiceVcaDac(i, 0);
+            if (analog_.voiceTelemetry(i).vcaCv == 0.0f)
+                analog_.setDirectVoiceFreqHz(i, 0.0);
             continue;
         }
 
@@ -407,12 +411,12 @@ void Aj2StandaloneEngine::stepControlTick(double dtSec) noexcept {
         const double kybdCv = vcfKybd * ((static_cast<double>(v.note) - 60.0) / 128.0);
         const double vcfCv = std::clamp(vcfBase + vcfEnvDepth * vcfEnvTerm + vcfLfoDepth + kybdCv + vcfAt, 0.0, 1.0);
         const uint16_t vcfDac = floatToDac12(vcfCv);
-        analog_.writeDac(dacDpl(i, vcfDac), static_cast<uint8_t>(vcfDac & 0xFF));
+        analog_.setVoiceVcfDac(i, vcfDac);
 
         const double vcaSrc = ((vcaEnvMode & 1) != 0) ? static_cast<double>(v.gateLevel) : envVal;
         const double vcaDyn = ((vcaEnvMode & 2) != 0) ? (0.18 + 0.82 * vel) : 1.0;
         const uint16_t vcaDac = floatToDac12(vcaSrc * vcaDyn);
-        analog_.writeDac(dacDpl(8 + i, vcaDac), static_cast<uint8_t>(vcaDac & 0xFF));
+        analog_.setVoiceVcaDac(i, vcaDac);
     }
 }
 

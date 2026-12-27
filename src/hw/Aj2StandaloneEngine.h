@@ -11,11 +11,12 @@
 
 namespace aj2 {
 
-// Zero-ROM 6-voice Alpha Juno-2 engine driving the exact same Aj2Analog silicon
-// (MB87123 DCO + 6x IR3R05 VCF/VCA + global 4-step HPF + dual MN3009 BBD chorus).
+// Zero-ROM 24-voice Alpha Juno-2 engine driving the exact same Aj2Analog silicon
+// (MB87123 DCO + 24x IR3R05 VCF/VCA + global 4-step HPF + dual MN3009 BBD chorus).
 class Aj2StandaloneEngine {
 public:
-    static constexpr int kVoices = 6;
+    static constexpr int kVoices = 24;
+    static constexpr int kMaxChordNotes = 6;
 
     enum class ToneModify : uint8_t { None = 0, ModRate, ModDepth, Brilliance, EnvTime };
     enum class Group : uint8_t { Preset = 0, Memory, Cartridge };
@@ -120,7 +121,7 @@ private:
     bool octDown_ = false;
     int keyTranspose_ = 0;
     bool chordOn_ = false;
-    std::array<int, kVoices> chordIntervals_{ 0, 4, 7, 11, 0, 0 };
+    std::array<int, kMaxChordNotes> chordIntervals_{ 0, 4, 7, 11, 0, 0 };
     int chordCount_ = 3;
     std::array<int, 5> toneModOffsets_{};
 

@@ -443,6 +443,64 @@ int main() {
         }
     }
 
+    // 24-voice polyphony without stealing, finite bounded audio, and clean full release
+    {
+        aj2::Aj2StandaloneEngine eng;
+        eng.setSampleRate(48000.0);
+        eng.setParamSysex(aj2::kDcoRange, 1);
+        eng.setParamSysex(aj2::kDcoSaw, 1);
+        eng.setParamSysex(aj2::kDcoPulse, 0);
+        eng.setParamSysex(aj2::kDcoSubLevel, 0);
+        eng.setParamSysex(aj2::kDcoLfo, 0);
+        eng.setParamSysex(aj2::kDcoEnv, 0);
+        eng.setParamSysex(aj2::kVcfFreq, 120);
+        eng.setParamSysex(aj2::kVcfRes, 0);
+        eng.setParamSysex(aj2::kVcaLevel, 100);
+        eng.setParamSysex(aj2::kVcaEnvMode, 0);
+        eng.setParamSysex(aj2::kChorusOn, 0);
+        eng.setParamSysex(aj2::kEnvT1, 0);
+        eng.setParamSysex(aj2::kEnvL1, 127);
+        eng.setParamSysex(aj2::kEnvT2, 0);
+        eng.setParamSysex(aj2::kEnvL2, 127);
+        eng.setParamSysex(aj2::kEnvT3, 0);
+        eng.setParamSysex(aj2::kEnvL3, 127);
+        eng.setParamSysex(aj2::kEnvT4, 16);
+
+        constexpr int kBaseNote = 36;
+        for (int n = 0; n < aj2::Aj2StandaloneEngine::kVoices; ++n)
+            eng.noteOn(kBaseNote + n, 100);
+        check(eng.activeVoiceCount() == 24, "24 simultaneous notes activate all 24 standalone voices without stealing");
+
+        float peak = 0.0f;
+        int nonFinite = 0;
+        for (int s = 0; s < 4800; ++s) {
+            float l = 0.0f, r = 0.0f;
+            eng.renderSample(l, r);
+            if (!std::isfinite(l) || !std::isfinite(r)) ++nonFinite;
+            peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
+        }
+        int analogActive = 0;
+        int freqMatches = 0;
+        for (int v = 0; v < 24; ++v) {
+            const auto vt = eng.analog().voiceTelemetry(v);
+            if (vt.active) ++analogActive;
+            const double expectedHz = 440.0 * std::exp2((static_cast<double>(kBaseNote + v) - 69.0) / 12.0);
+            if (std::abs(static_cast<double>(vt.freqHz) - expectedHz) < 0.5) ++freqMatches;
+        }
+        std::printf("[INFO] 24-voice polyphony: active=%d freqMatches=%d peak=%.4f nonFinite=%d\n",
+                    analogActive, freqMatches, peak, nonFinite);
+        check(nonFinite == 0 && peak > 0.05f && peak <= 1.0f, "24 simultaneous voices render finite non-silent bounded audio");
+        check(analogActive == 24 && freqMatches == 24, "All 24 analog voices hold distinct pitches without stealing");
+
+        for (int n = 0; n < aj2::Aj2StandaloneEngine::kVoices; ++n)
+            eng.noteOff(kBaseNote + n);
+        for (int s = 0; s < 24000; ++s) {
+            float l = 0.0f, r = 0.0f;
+            eng.renderSample(l, r);
+        }
+        check(eng.activeVoiceCount() == 0, "All 24 standalone voices release cleanly to idle");
+    }
+
     std::printf("[PASS] test_aj2_standalone\n");
     return gFailures > 0 ? 1 : 0;
 }

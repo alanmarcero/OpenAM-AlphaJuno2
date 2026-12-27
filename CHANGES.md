@@ -1,5 +1,10 @@
 # OpenAM-AlphaJuno2 changes
 
+## 0.1.5
+- Expanded polyphony to 24 voices in both the zero-ROM standalone engine (`Aj2StandaloneEngine` / `Aj2Analog`) and hardware ROM mode (4 stacked `Aj2Board` instances with note-ownership routing, mirrored tone/controller state, and automatic idle board sleep), preserving single-voice loudness and 6-note chord memory.
+- Updated voice telemetry across the top status pill and PG-300 Studio Side Bay to track all 24 voices, and fixed Windows `HPF`/`CHORUS` status text formatting in the PG-300 oscilloscope card.
+- Fixed Windows CI packaging and `pluginval` verification in `.github/workflows/build.yml` to target the explicit `Release` artefacts, verify the `x86_64-win` VST3 binary is non-empty, and propagate `pluginval` exit codes.
+
 ## 0.1.4
 - Added hover tooltips across `VOLUME`, pads, alpha dial, bender, `MOD SENS`, and `PORTA TIME`, improved `75%` zoom table legibility, and prioritized the ROM preset bit in active bank display.
 - Fixed the Patch Browser `Close` button callback to dismiss the overlay, stopped audition notes on close, and guarded buttons against right-click and Alt-click activation.

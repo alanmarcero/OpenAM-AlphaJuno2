@@ -17,6 +17,7 @@ namespace aj2 {
 class Aj2Analog {
 public:
     static constexpr int kVoices = 6;
+    static constexpr int kMaxVoices = 24;
     static constexpr int kScopeSize = 1024;
 
     struct VoiceTelemetry {
@@ -37,7 +38,11 @@ public:
     void writeLatch(uint8_t val) noexcept;
 
     // Direct frequency/register calibration constant (verified against v2.5U ROM A4=440 Hz).
+    void setVoiceCount(int count) noexcept { voiceCount_ = std::clamp(count, 1, kMaxVoices); }
+    int voiceCount() const noexcept { return voiceCount_; }
     void setDirectVoiceFreqHz(int voice, double hz) noexcept;
+    void setVoiceVcfDac(int voice, uint16_t val12) noexcept;
+    void setVoiceVcaDac(int voice, uint16_t val12) noexcept;
     void setUseDirectFreq(bool direct) noexcept { useDirectFreq_ = direct; }
     void setMasterVolume(float gain01) noexcept { masterVol_ = std::clamp(gain01, 0.0f, 1.0f); }
     void setDcoPitchScale(double hzPerLsb) noexcept { dcoHzPerLsb_ = hzPerLsb; }
@@ -107,6 +112,9 @@ private:
 
     // 16-channel S&H DAC (0..5 VCF, 6 RES, 7 VCA LVL inv, 8..13 VCA, 14 VOL, 15 CHORUS LFO)
     std::array<uint16_t, 16> sh_{};
+    std::array<uint16_t, kMaxVoices> voiceVcfDac_{};
+    std::array<uint16_t, kMaxVoices> voiceVcaDac_{};
+    int voiceCount_ = kVoices;
     uint8_t latch_ = 0x3F; // LEDs off (active-low), HPF=1 (flat), chorus=1
 
     float resSm_ = 0.0f;
@@ -127,7 +135,7 @@ private:
     float dcInR_ = 0.0f, dcOutR_ = 0.0f;
     float noiseSrScale_ = 1.0f;
 
-    std::array<Voice, kVoices> voices_{};
+    std::array<Voice, kMaxVoices> voices_{};
     BbdChorus chorus_;
     std::array<float, kScopeSize> scope_{};
     int scopePos_ = 0;

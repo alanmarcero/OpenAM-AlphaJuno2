@@ -1,6 +1,6 @@
 # OpenAM-AlphaJuno2
 
-An unofficial, clean-room, hardware-level C++20 / JUCE 8 emulator of the **1985 Alpha Juno-2 (JU-2)** 6-voice programmable hybrid polyphonic synthesizer with an integrated **PG-300** hardware programmer and multi-voice **Analog Unison** stage.
+An unofficial, clean-room, hardware-level C++20 / JUCE 8 emulator of the **1985 Alpha Juno-2 (JU-2)** programmable hybrid polyphonic synthesizer (expanded to **24-voice polyphony** in both zero-ROM and hardware ROM modes) with an integrated **PG-300** hardware programmer and multi-voice **Analog Unison** stage.
 
 > **Disclaimer:** `OpenAM-AlphaJuno2` is an independent preservation and educational project unaffiliated with, endorsed by, or sponsored by any hardware manufacturer. No proprietary firmware EPROM binaries, cartridge dumps, or commercial fonts/photos are distributed in this repository.
 
@@ -14,14 +14,14 @@ An unofficial, clean-room, hardware-level C++20 / JUCE 8 emulator of the **1985 
 
 ## Highlights
 
-- **Zero-ROM Instant Play + BYOR Hardware Mode:** Boots immediately with a built-in zero-ROM 6-voice Alpha Juno engine driving the exact same analog/hybrid silicon, and switches seamlessly to a cycle-timed **Intel 8032 @ 12.0 MHz** hardware board when you drop or load a 16 KB Alpha Juno-2 EPROM (`v2.5U`, `v2.4`, or `v2.5 OLED mod`).
+- **Zero-ROM Instant Play + BYOR Hardware Mode (24-Voice Polyphony):** Boots immediately with a built-in zero-ROM 24-voice Alpha Juno engine driving the exact same analog/hybrid silicon, and switches seamlessly to 4 stacked cycle-timed **Intel 8032 @ 12.0 MHz** hardware boards (`4 × 6 = 24` voices, stepping extra boards only while active) when you drop or load a 16 KB Alpha Juno-2 EPROM (`v2.5U`, `v2.4`, or `v2.5 OLED mod`).
 - **Authentic Hybrid Silicon:**
-  - `MB87123` 6-voice anti-aliased PolyBLEP DCO (`12.0 MHz / 2^27` tuning; Pulse `0..3`, Sawtooth `0..5` including PWM-chopped sawtooth waves, Sub `0..5`, LFSR Noise `0..3`, 4 octave ranges).
-  - 12-bit DAC + dual `NJU7302` 16-channel S&H, 6× `IR3R05` 24 dB/oct 4-pole ZDF OTA VCF + dual-CV VCA (non-self-oscillating factory calibration with subtle per-voice tolerance spread).
+  - `MB87123` anti-aliased PolyBLEP DCO (`12.0 MHz / 2^27` tuning; Pulse `0..3`, Sawtooth `0..5` including PWM-chopped sawtooth waves, Sub `0..5`, LFSR Noise `0..3`, 4 octave ranges), expanded to 24 voices.
+  - 12-bit DAC + dual `NJU7302` 16-channel S&H, `IR3R05` 24 dB/oct 4-pole ZDF OTA VCF + dual-CV VCA per voice (non-self-oscillating factory calibration with subtle per-voice tolerance spread).
   - Global post-sum 4-step HPF (bass boost low-shelf, flat, `236.36 Hz`, `754.35 Hz`).
   - Dual `MN3009` + dual `MN3101` anti-phase clocked stereo BBD chorus with VCA-based companding (no NE571) and clickless bypass across `44.1 / 48 / 88.2 / 96 kHz`.
 - **Full `HD44780` (`LM16155B`) 16×1 LCD:** Split-DDRAM `16×1` for stock ROMs, contiguous `16×1` auto-selected for `v2.5 OLED mod`, real `0x18`/`0x1C` display shift, CGRAM custom glyphs, and pale cyan-aqua EL backlight with additive dual-Kawase bloom.
-- **Factory-Fresh UI & Exact `267:238` PG-300:** Collapsible PG-300 deck preserving true physical proportions alongside a separate Studio Side Bay (live hover readout, 7-stage `ENV` graph, triggered oscilloscope, 6-voice telemetry, and rear-panel `M-64C` / `MEMORY PROTECT` switches). All 36 PG-300 tone controls use authentic slide potentiometers (25 full-travel 100KB + 11 shorter stepped 50KB with `22485103` red-dot caps) plus `MANUAL` (no `WRITE` button).
+- **Factory-Fresh UI & Exact `267:238` PG-300:** Collapsible PG-300 deck preserving true physical proportions alongside a separate Studio Side Bay (live hover readout, 7-stage `ENV` graph, triggered oscilloscope, 24-voice telemetry, and rear-panel `M-64C` / `MEMORY PROTECT` switches). All 36 PG-300 tone controls use authentic slide potentiometers (25 full-travel 100KB + 11 shorter stepped 50KB with `22485103` red-dot caps) plus `MANUAL` (no `WRITE` button).
 - **Analog Unison Ensemble:** Zero-allocation 2–12 voice stereo Analog Unison stage on the upper front panel (`Classic`, `Analog 60%`, and `Analog Full` modes, `0–50 ct` detune, `0–100%` concave equal-power stereo spread, ZDF fundamental low-end Body center anchor, and per-card Vintage pitch wander & component trim via right-click on the `MODE` switch).
 - **Performance Controls:** 61-key (`C2–C7`) velocity + aftertouch keybed, 25-key 1:1 QWERTY support (`Z..M` / `Q..I`), twin vertical ribbed `PITCH` & `MOD` wheels by default, plus a **Classic Bender** toggle (`useClassicBender`) in Extended Settings for the authentic 1985 `PB-14` 2-axis lever.
 - **SysEx & 1,284 Pre-Bundled Tones:** Full `APR` (`0x35`), `IPR` (`0x36`), `BLD` (`0x37`), and handshake `WSF/RQF/DAT/ACK/EOF/ERR/RJC` (`0x40..0x4F`) codec supporting Alpha Juno & MKS-50 `.syx`, `.mid`, and `.zip` imports. Boots into **`Alan M Bank A`** (64 translated tones from Alan Marcero's SH-01A, JP-08, and Slim Phatty banks, also seeded into the virtual `M-64C` cartridge), alongside Factory Preset (`P11–P88`), Factory Memory (`M11–M88`, featuring `M-86 "What the"`), Factory Alt, Mythical, and the deduplicated LlamaMusic collection (see [presets/README.md](presets/README.md)).

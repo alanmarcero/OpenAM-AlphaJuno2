@@ -162,9 +162,9 @@ inline float evalSubWave(double p1, double dt1, double p2, double dt2, int mode)
 Aj2Analog::Aj2Analog() {
     static constexpr float kCutoffSpread[kVoices] = { 0.986f, 1.012f, 0.994f, 1.018f, 0.990f, 1.006f };
     static constexpr float kGainSpread[kVoices]   = { 0.992f, 1.008f, 0.996f, 1.005f, 0.989f, 1.010f };
-    for (int i = 0; i < kVoices; ++i) {
-        voices_[static_cast<size_t>(i)].cutoffTrim = kCutoffSpread[i];
-        voices_[static_cast<size_t>(i)].gainTrim = kGainSpread[i];
+    for (int i = 0; i < kMaxVoices; ++i) {
+        voices_[static_cast<size_t>(i)].cutoffTrim = kCutoffSpread[i % kVoices];
+        voices_[static_cast<size_t>(i)].gainTrim = kGainSpread[i % kVoices];
     }
     updateCoefficients();
     reset();
@@ -179,6 +179,8 @@ void Aj2Analog::reset() noexcept {
     noiseLfsr_ = 0x7FFFFFu;
     cachedNoise_ = 0.0f;
     sh_.fill(0);
+    voiceVcfDac_.fill(0);
+    voiceVcaDac_.fill(0);
     sh_[7] = 0x0400; // VCA level CV inverted (low = loud)
     sh_[14] = 0x0FFF; // Full volume CV
     sh_[15] = 0x0800; // Mid chorus LFO
@@ -280,6 +282,10 @@ void Aj2Analog::writeDac(uint8_t dpl, uint8_t dataByte) noexcept {
     const size_t ch = static_cast<size_t>((dpl >> 4) & 0x0F);
     const uint16_t val12 = static_cast<uint16_t>((static_cast<uint16_t>(dpl & 0x0F) << 8) | dataByte);
     sh_[ch] = val12;
+    if (ch < static_cast<size_t>(kVoices))
+        voiceVcfDac_[ch] = val12;
+    if (ch >= 8u && ch < static_cast<size_t>(8 + kVoices))
+        voiceVcaDac_[ch - 8u] = val12;
 }
 
 void Aj2Analog::writeLatch(uint8_t val) noexcept {
@@ -287,17 +293,37 @@ void Aj2Analog::writeLatch(uint8_t val) noexcept {
 }
 
 void Aj2Analog::setDirectVoiceFreqHz(int voice, double hz) noexcept {
-    if (voice < 0 || voice >= kVoices)
+    if (voice < 0 || voice >= kMaxVoices)
         return;
     voices_[static_cast<size_t>(voice)].directHz = std::clamp(hz, 0.0, sampleRate_ * 0.45);
 }
 
+void Aj2Analog::setVoiceVcfDac(int voice, uint16_t val12) noexcept {
+    if (voice < 0 || voice >= kMaxVoices)
+        return;
+    const uint16_t clamped = static_cast<uint16_t>(val12 & 0x0FFFu);
+    voiceVcfDac_[static_cast<size_t>(voice)] = clamped;
+    if (voice < kVoices)
+        sh_[static_cast<size_t>(voice)] = clamped;
+}
+
+void Aj2Analog::setVoiceVcaDac(int voice, uint16_t val12) noexcept {
+    if (voice < 0 || voice >= kMaxVoices)
+        return;
+    const uint16_t clamped = static_cast<uint16_t>(val12 & 0x0FFFu);
+    voiceVcaDac_[static_cast<size_t>(voice)] = clamped;
+    if (voice < kVoices)
+        sh_[static_cast<size_t>(8 + voice)] = clamped;
+}
+
 double Aj2Analog::voiceFreqHz(int voice) const noexcept {
-    if (voice < 0 || voice >= kVoices)
+    if (voice < 0 || voice >= kMaxVoices)
         return 0.0;
     const size_t vi = static_cast<size_t>(voice);
     if (useDirectFreq_)
         return voices_[vi].directHz;
+    if (voice >= kVoices)
+        return 0.0;
     const uint16_t reg = dcoPitch_[vi];
     if (reg == 0)
         return 0.0;
@@ -403,10 +429,18 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
     const double pwNorm = static_cast<double>(dcoPwm_) * (1.0 / 254.0);
 
     float voiceSum = 0.0f;
-    for (int i = 0; i < kVoices; ++i) {
+    for (int i = 0; i < voiceCount_; ++i) {
         auto& v = voices_[static_cast<size_t>(i)];
-        const float vcfTarget = static_cast<float>(sh_[static_cast<size_t>(i)]) * kInv4095;
-        const float vcaTarget = static_cast<float>(sh_[static_cast<size_t>(8 + i)]) * kInv4095;
+        const float vcfTarget = static_cast<float>(voiceVcfDac_[static_cast<size_t>(i)]) * kInv4095;
+        const float vcaTarget = static_cast<float>(voiceVcaDac_[static_cast<size_t>(i)]) * kInv4095;
+        const double hz = voiceFreqHz(i);
+        // Unused direct-freq voices with zeroed ladder state produce zero output; skip their DCO/VCF work.
+        if (hz <= 0.5 && v.vcaSm == 0.0f && vcaTarget == 0.0f
+            && v.acIn == 0.0f && v.acOut == 0.0f
+            && v.s1 == 0.0f && v.s2 == 0.0f && v.s3 == 0.0f && v.s4 == 0.0f) {
+            v.vcfSm += (vcfTarget - v.vcfSm) * shAlpha_;
+            continue;
+        }
         const float vcaStepAlpha = (vcaTarget >= v.vcaSm) ? vcaAlpha_ : vcaRelAlpha_;
         v.vcfSm += (vcfTarget - v.vcfSm) * shAlpha_;
         v.vcaSm += (vcaTarget - v.vcaSm) * vcaStepAlpha;
@@ -414,7 +448,7 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
         if (v.vcaSm < 1e-7f && vcaTarget == 0.0f)
             v.vcaSm = 0.0f;
 
-        const float dco = renderDcoVoice(v, voiceFreqHz(i), pwNorm);
+        const float dco = renderDcoVoice(v, hz, pwNorm);
         const float osc = flushDenormal(acAlpha_ * v.acOut + 0.5f * (1.0f + acAlpha_) * (dco - v.acIn));
         v.acIn = dco;
         v.acOut = osc;
@@ -496,7 +530,7 @@ void Aj2Analog::renderSample(float& outL, float& outR) noexcept {
 
 Aj2Analog::VoiceTelemetry Aj2Analog::voiceTelemetry(int voice) const noexcept {
     VoiceTelemetry t;
-    if (voice < 0 || voice >= kVoices)
+    if (voice < 0 || voice >= voiceCount_)
         return t;
     const auto& v = voices_[static_cast<size_t>(voice)];
     t.freqHz = static_cast<float>(voiceFreqHz(voice));

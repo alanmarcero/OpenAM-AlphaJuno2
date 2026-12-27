@@ -56,7 +56,7 @@ struct Aj2UiSnapshotPod {
     bool cartProtect = false;
     int hpfStep = 1;
     bool chorusOn = true;
-    std::array<aj2::Aj2Analog::VoiceTelemetry, 6> voices{};
+    std::array<aj2::Aj2Analog::VoiceTelemetry, aj2::Aj2Analog::kMaxVoices> voices{};
     std::array<float, 256> scope{};
     float peakL = 0.0f;
     float peakR = 0.0f;
@@ -214,6 +214,8 @@ private:
         float f1 = 0.0f;
     };
 
+    static constexpr int kRomBoards = 4;
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     void loadBundledPresetBanks();
     void enqueueCmd(const UiCmd& cmd) noexcept;
@@ -224,6 +226,10 @@ private:
     void syncLastToneUiLocked(const aj2::Tone& tone) noexcept;
     void queueRomParamLocked(uint8_t param, uint8_t sysexValue) noexcept;
     void feedRomParamsLocked(int maxQueuedBytes);
+    void sendExtraRomToneMsgLocked(const uint8_t* data, size_t len);
+    void sendRomCtrlMsgLocked(const uint8_t* data, size_t len, bool preserveChannel = false);
+    void sendNoteOnToRomLocked(int note, int vel);
+    void sendNoteOffToRomLocked(int note);
     void applyStandalonePanelButtonLocked(aj2::Button btn, bool down);
     void sendMidiToActiveEngineLocked(const juce::MidiMessage& msg, const suite::RtSettings& rt);
     void emitMidiClockIfNeededLocked(int numSamples, double bpm, bool playing, bool forwardClock);
@@ -240,6 +246,8 @@ private:
 
     mutable std::mutex boardMutex_;
     aj2::Aj2Board board_;
+    std::array<std::unique_ptr<aj2::Aj2Board>, kRomBoards - 1> extraBoards_;
+    std::array<aj2::Aj2Board*, kRomBoards> romBoards_{};
     aj2::Aj2StandaloneEngine standalone_;
     std::vector<BundledPresetBank> bundledBanks_;
     std::array<aj2::Tone, 64> memoryTones_{};
@@ -286,6 +294,19 @@ private:
 
     std::array<bool, 128> activeNotes_{};
     std::array<int8_t, 128> mappedNoteForInput_{};
+    std::array<int8_t, 128> romNoteBoard_{};
+    std::array<uint8_t, 128> romNoteSustainedMask_{};
+    std::array<int, kRomBoards> boardHeldCount_{};
+    std::array<int, kRomBoards> boardSustainedCount_{};
+    std::array<bool, kRomBoards> boardAwake_{ true, false, false, false };
+    std::array<bool, kRomBoards> boardToneDirty_{};
+    std::array<bool, kRomBoards> boardCtrlDirty_{};
+    std::array<int, kRomBoards> boardKeepAwakeSamples_{};
+    std::array<int, kRomBoards> boardTailSamples_{};
+    int romRrCursor_ = 0;
+    uint8_t midiVolCc_ = 127;
+    std::array<float, aj2::Aj2Analog::kScopeSize> romMixScope_{};
+    int romMixScopePos_ = 0;
     float pitchBend_ = 0.0f;
     float modWheel_ = 0.0f;
     float aftertouch_ = 0.0f;
@@ -324,6 +345,7 @@ private:
     int romSyncDecim_ = 0;
     uint8_t prevRomPatchCode_ = 0xFF;
     bool prevRomCart_ = false;
+    bool prevRomPorta_ = false;
     std::array<uint8_t, aj2::kToneParamCount> prevRomParams_{};
     // With a ROM, tone edits wait here in first-edit order, one entry per parameter, for the 31.25 kbps MIDI link.
     // A new edit of a waiting parameter replaces its value.
