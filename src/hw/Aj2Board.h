@@ -109,6 +109,7 @@ public:
     std::vector<uint8_t> saveState() const;
     bool loadState(const uint8_t* data, size_t len);
     std::vector<uint8_t> saveNvramOnly() const;
+    void saveNvramToBuffer(uint8_t* dst) const noexcept;
     bool loadNvramOnly(const uint8_t* data, size_t len);
 
 private:

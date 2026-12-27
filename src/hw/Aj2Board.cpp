@@ -27,6 +27,7 @@ Aj2Board::Aj2Board() {
     bus.readPortPin = [this](int port, uint8_t latch) { return readPort(port, latch); };
     bus.onUartTx = [this](uint8_t b) { midiTx_.push_back(b); };
     cpu_.setBus(std::move(bus));
+    cpu_.setFastXram(sram_.data(), 0x6000u, static_cast<uint16_t>(sram_.size()));
     sram_.fill(0);
     cart_.fill(0);
     std::memcpy(sram_.data() + 0x7E0u, kDefaultFuncRam.data(), kDefaultFuncRam.size());
@@ -435,12 +436,16 @@ Tone Aj2Board::readEditBufferTone() const noexcept {
     return t;
 }
 
+void Aj2Board::saveNvramToBuffer(uint8_t* dst) const noexcept {
+    std::memcpy(dst, kNvramMagic, 4u);
+    std::memcpy(dst + 4u, &kStateVersion, 4u);
+    std::memcpy(dst + 8u, sram_.data(), kSramSize);
+    std::memcpy(dst + 8u + kSramSize, cart_.data(), kCartSize);
+}
+
 std::vector<uint8_t> Aj2Board::saveNvramOnly() const {
     std::vector<uint8_t> out(8u + kSramSize + kCartSize);
-    std::memcpy(out.data(), kNvramMagic, 4u);
-    std::memcpy(out.data() + 4u, &kStateVersion, 4u);
-    std::memcpy(out.data() + 8u, sram_.data(), kSramSize);
-    std::memcpy(out.data() + 8u + kSramSize, cart_.data(), kCartSize);
+    saveNvramToBuffer(out.data());
     return out;
 }
 

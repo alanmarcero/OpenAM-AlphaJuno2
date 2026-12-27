@@ -44,6 +44,9 @@ set_target_properties(alphajuno2_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(alphajuno2_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 if(MSVC)
     target_compile_options(alphajuno2_core PRIVATE /O2 /fp:precise /W3)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(alphajuno2_core PRIVATE /clang:-O3)
+    endif()
 else()
     target_compile_options(alphajuno2_core PRIVATE
         -iquote "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -184,6 +187,12 @@ if(OPENAM_AJ2_BUILD_PLUGIN)
         JUCE_REPORT_APP_USAGE=0
         $<$<BOOL:${OPENAM_AJ2_TRADEMARK_FREE}>:OPENAM_AJ2_TRADEMARK_FREE=1>
         $<$<BOOL:${AJ2_EMBED_ROM_TARGET}>:OPENAM_AJ2_HAS_EMBEDDED_ROM=1>)
+    if(MSVC)
+        target_compile_options(OpenAlphaJuno2 PRIVATE /O2 /fp:precise)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(OpenAlphaJuno2 PRIVATE /clang:-O3)
+        endif()
+    endif()
     if(NOT MSVC)
         target_compile_options(OpenAlphaJuno2 PRIVATE
             -iquote "${CMAKE_CURRENT_SOURCE_DIR}"

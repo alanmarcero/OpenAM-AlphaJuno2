@@ -12,6 +12,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#include <immintrin.h>
+#endif
 #include <limits>
 #include <memory>
 #include <optional>
@@ -778,6 +781,7 @@ void OpenAlphaJuno2Processor::applyStandalonePanelButtonLocked(aj2::Button btn, 
                     return;
                 }
                 memoryTones_[static_cast<size_t>(slot)] = standalone_.tone();
+                progNamesDirty_ = true;
                 standalone_.setDisplaySlot('M', slot);
                 standalone_.showTransientLcd("Write  Complete!", 1.4);
                 patchDirty_.store(false, std::memory_order_relaxed);
@@ -802,6 +806,7 @@ void OpenAlphaJuno2Processor::applyStandalonePanelButtonLocked(aj2::Button btn, 
                 return;
             }
             cartTones_[static_cast<size_t>(slot)] = standalone_.tone();
+            progNamesDirty_ = true;
             standalone_.setDisplaySlot('C', slot);
             standalone_.showTransientLcd("Write  Complete!", 1.4);
             patchDirty_.store(false, std::memory_order_relaxed);
@@ -1179,7 +1184,24 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
     buffer.clear();
 
     const int numSamples = buffer.getNumSamples();
-    std::unique_lock<std::mutex> lock(boardMutex_, std::try_to_lock);
+    std::unique_lock<std::mutex> lock(boardMutex_, std::defer_lock);
+    if (numSamples > 0 && buffer.getNumChannels() > 0 && !lock.try_lock()) {
+        int retry = 0;
+        while (retry < 8) {
+            int spin = 0;
+            while (spin < 64) {
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+                _mm_pause();
+#elif defined(__aarch64__) || defined(_M_ARM64)
+                __asm__ __volatile__("yield" ::: "memory");
+#endif
+                ++spin;
+            }
+            if (lock.try_lock())
+                break;
+            ++retry;
+        }
+    }
     if (numSamples <= 0 || buffer.getNumChannels() <= 0 || !lock.owns_lock()) {
         // Keep the events for the next rendered block, so a note-off is not lost.
         for (const auto metadata : midiMessages)
@@ -1313,6 +1335,7 @@ void OpenAlphaJuno2Processor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
     if (board_.isRomLoaded() && ++romSyncDecim_ >= 12) {
         romSyncDecim_ = 0;
+        progNamesDirty_ = true;
         const auto cur = board_.readEditBufferTone();
         const uint8_t patchCode = board_.currentPatchCode();
         const bool isCart = board_.isCartridgeSelected();
@@ -1423,6 +1446,34 @@ void OpenAlphaJuno2Processor::refreshSnapshotLocked() {
         copyCStr(s.activeProgramName, tone.name().c_str());
     }
     s.currentProgram = static_cast<int>(s.activeGroup) * 64 + static_cast<int>(s.activeSlot);
+    currentProgramAtomic_.store(s.currentProgram, std::memory_order_relaxed);
+    if (progNamesDirty_) {
+        progNamesDirty_ = false;
+        auto& pn = progNamesBuf_.writeSlot();
+        size_t slotIdx = 0;
+        while (slotIdx < 64u) {
+            aj2::Tone memTone = memoryTones_[slotIdx];
+            aj2::Tone cartTone = cartTones_[slotIdx];
+            if (useRom) {
+                aj2::PackedTone31 rawMem{};
+                aj2::PackedTone31 rawCart{};
+                std::memcpy(rawMem.data(), board_.sram().data() + slotIdx * 31u, 31u);
+                std::memcpy(rawCart.data(), board_.cartridge().data() + slotIdx * 31u, 31u);
+                memTone = aj2::unpackTone31(rawMem);
+                cartTone = aj2::unpackTone31(rawCart);
+            }
+            size_t ch = 0;
+            while (ch < 10u) {
+                pn.memory[slotIdx][ch] = aj2::indexToChar(memTone.nameIdx[ch]);
+                pn.cart[slotIdx][ch] = aj2::indexToChar(cartTone.nameIdx[ch]);
+                ++ch;
+            }
+            pn.memory[slotIdx][10] = '\0';
+            pn.cart[slotIdx][10] = '\0';
+            ++slotIdx;
+        }
+        progNamesBuf_.publish();
+    }
     copyCStr(s.activeBankId, activeBankIdBuf_);
     copyCStr(s.activeBankName, activeBankNameBuf_);
     copyCStr(s.activePatchUri, activePatchUriBuf_);
@@ -1540,6 +1591,7 @@ bool OpenAlphaJuno2Processor::loadRomFromMemory(const uint8_t* data, size_t size
         setActiveBankMetaLocked("alan_m", "Alan M Bank A", 0);
         copyCStr(romSourceBuf_, sourceLabel.toRawUTF8());
         ++editGen_;
+        progNamesDirty_ = true;
         setToastLocked("Loaded ROM: " + juce::String(match.version));
         refreshSnapshotLocked();
     }
@@ -1644,6 +1696,7 @@ bool OpenAlphaJuno2Processor::importSysexBytes(const uint8_t* data, size_t len, 
         if (parsed.tones.size() > 1u) {
             for (size_t i = 0; i < std::min<size_t>(64u, parsed.tones.size()); ++i)
                 memoryTones_[i] = parsed.tones[i];
+            progNamesDirty_ = true;
             writeMemoryAndCartToBoardLocked();
             applyToneToActiveEngineLocked(parsed.tones[0]);
             setActiveBankMetaLocked("memory", "Memory (M11-M88)", 0);
@@ -1782,6 +1835,7 @@ void OpenAlphaJuno2Processor::readMemoryAndCartFromBoardLocked(bool force) {
         memoryTones_[i] = aj2::unpackTone31(rMem);
         cartTones_[i] = aj2::unpackTone31(rCart);
     }
+    progNamesDirty_ = true;
 }
 
 // Lock-free UI forwarding
@@ -1818,7 +1872,7 @@ void OpenAlphaJuno2Processor::pushUndoCheckpoint(const char* label) {
 }
 
 int OpenAlphaJuno2Processor::getCurrentProgram() {
-    return getUiSnapshot().currentProgram;
+    return currentProgramAtomic_.load(std::memory_order_relaxed);
 }
 
 void OpenAlphaJuno2Processor::setCurrentProgram(int index) {
@@ -1837,10 +1891,16 @@ const juce::String OpenAlphaJuno2Processor::getProgramName(int index) {
         if (const auto* pre = findBundled(bundledBanks_, "preset"); pre != nullptr && slot < static_cast<int>(pre->tones.size()))
             return juce::String(aj2::formatSlotLabel('P', slot)) + " " + juce::String(pre->tones[static_cast<size_t>(slot)].name()).trim();
     }
-    std::lock_guard<std::mutex> lock(boardMutex_);
-    if (group == 1)
-        return juce::String(aj2::formatSlotLabel('M', slot)) + " " + juce::String(memoryTones_[static_cast<size_t>(slot)].name()).trim();
-    return juce::String(aj2::formatSlotLabel('C', slot)) + " " + juce::String(cartTones_[static_cast<size_t>(slot)].name()).trim();
+    const size_t slotIdx = static_cast<size_t>(slot);
+    std::array<char, 11> cachedName{};
+    {
+        std::lock_guard<std::mutex> lock(progNamesReadMutex_);
+        const auto& names = progNamesBuf_.read();
+        cachedName = (group == 1) ? names.memory[slotIdx] : names.cart[slotIdx];
+    }
+    cachedName[10] = '\0';
+    const char bankChar = (group == 1) ? 'M' : 'C';
+    return juce::String(aj2::formatSlotLabel(bankChar, slot)) + " " + juce::String(cachedName.data()).trim();
 }
 
 bool OpenAlphaJuno2Processor::selectBankAndSlot(const juce::String& bankId, int slotIdx) {
@@ -2378,25 +2438,43 @@ void OpenAlphaJuno2Processor::getStateInformation(juce::MemoryBlock& destData) {
     midiCc_.writeState(state);
     auto xml = std::make_unique<juce::XmlElement>("OpenAMAlphaJuno2");
     xml->setAttribute("version", 1);
+
+    std::vector<uint8_t> nvram(8u + aj2::Aj2Board::kSramSize + aj2::Aj2Board::kCartSize);
+    std::array<aj2::Tone, 64> memSnap{};
+    std::array<aj2::Tone, 64> cartSnap{};
+    char bankIdSnap[48]{};
+    int bankSlotSnap = 0;
+    bool romLoaded = false;
     {
         std::lock_guard<std::mutex> lock(boardMutex_);
-        xml->setAttribute("activeBankId", juce::String(activeBankIdBuf_));
-        xml->setAttribute("activeBankSlot", activeBankSlot_);
+        copyCStr(bankIdSnap, activeBankIdBuf_);
+        bankSlotSnap = activeBankSlot_;
+        romLoaded = board_.isRomLoaded();
+        board_.saveNvramToBuffer(nvram.data());
+        if (!romLoaded) {
+            memSnap = memoryTones_;
+            cartSnap = cartTones_;
+        }
     }
+    if (!romLoaded) {
+        size_t idx = 0;
+        while (idx < 64u) {
+            const auto recMem = aj2::packTone31(memSnap[idx]);
+            const auto recCart = aj2::packTone31(cartSnap[idx]);
+            std::memcpy(nvram.data() + 8u + idx * 31u, recMem.data(), 31u);
+            std::memcpy(nvram.data() + 8u + aj2::Aj2Board::kSramSize + idx * 31u, recCart.data(), 31u);
+            ++idx;
+        }
+    }
+
+    xml->setAttribute("activeBankId", juce::String(bankIdSnap));
+    xml->setAttribute("activeBankSlot", bankSlotSnap);
     xml->setAttribute("savedEditorW", savedEditorW_.load(std::memory_order_relaxed));
     xml->setAttribute("savedEditorH", savedEditorH_.load(std::memory_order_relaxed));
     if (auto apvtsXml = state.createXml())
         xml->addChildElement(apvtsXml.release());
     if (auto extXml = extSettings_.toXml())
         xml->addChildElement(extXml.release());
-
-    std::vector<uint8_t> nvram;
-    {
-        std::lock_guard<std::mutex> lock(boardMutex_);
-        readMemoryAndCartFromBoardLocked();
-        writeMemoryAndCartToBoardLocked();
-        nvram = board_.saveNvramOnly();
-    }
     xml->setAttribute("nvramB64", juce::Base64::toBase64(nvram.data(), nvram.size()));
     copyXmlToBinary(*xml, destData);
 }

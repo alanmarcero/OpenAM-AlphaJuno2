@@ -26,6 +26,11 @@ public:
     Cpu8051();
 
     void setBus(Bus bus) { bus_ = std::move(bus); }
+    void setFastXram(uint8_t* ptr, uint16_t base, uint16_t size) noexcept {
+        fastXram_ = ptr;
+        fastXramBase_ = base;
+        fastXramSize_ = size;
+    }
     void loadRom(const uint8_t* data, size_t size);
     void reset();
 
@@ -248,6 +253,9 @@ private:
     uint64_t illegalCount_ = 0;
     uint16_t romMask_ = 0;
     bool romPow2_ = false;
+    uint8_t* fastXram_ = nullptr;
+    uint16_t fastXramBase_ = 0;
+    uint32_t fastXramSize_ = 0;
     Bus bus_{};
 
     // Helpers

@@ -33,7 +33,7 @@ jobs:
           $v = (Get-Content VERSION -First 1).Trim()
           echo "version=$v" >> $env:GITHUB_OUTPUT
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPENAM_AJ2_BUILD_PLUGIN=ON -DOPENAM_AJ2_SNAPSHOT=OFF
+        run: cmake -B build -T ClangCL -DCMAKE_BUILD_TYPE=Release -DOPENAM_AJ2_BUILD_PLUGIN=ON -DOPENAM_AJ2_SNAPSHOT=OFF
       - name: Build VST3, CLAP, Standalone
         run: cmake --build build --config Release --target OpenAlphaJuno2_VST3 OpenAlphaJuno2_CLAP OpenAlphaJuno2_Standalone -j 4
       - name: Download pluginval
@@ -147,7 +147,7 @@ jobs:
         id: ver
         run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPENAM_AJ2_BUILD_PLUGIN=ON -DOPENAM_AJ2_SNAPSHOT=OFF
+        run: cmake -B build -T ClangCL -DCMAKE_BUILD_TYPE=Release -DOPENAM_AJ2_BUILD_PLUGIN=ON -DOPENAM_AJ2_SNAPSHOT=OFF
       - name: Build VST3, LV2, CLAP, Standalone
         run: cmake --build build --target OpenAlphaJuno2_VST3 OpenAlphaJuno2_LV2 OpenAlphaJuno2_CLAP OpenAlphaJuno2_Standalone -j 4
       - name: Download & Run pluginval (strictness 8)

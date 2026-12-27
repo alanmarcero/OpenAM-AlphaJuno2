@@ -1,5 +1,8 @@
 # OpenAM-AlphaJuno2 changes
 
+## 0.1.7
+- Switched Windows builds to `ClangCL` (`/O2 /clang:-O3`), added `8051` direct XRAM fast-memory pointers across all 4 stacked hardware boards, added bounded audio-thread lock spin-retry, and made `getCurrentProgram` and `getProgramName` lock-free.
+
 ## 0.1.6
 - Added a 20 px bottom version footer bar (`v0.1.6`) across both collapsed and expanded PG-300 editor views, cleanly clearing the 18×18 bottom-right resize grip with zero overlap on the keybed or programmer controls.
 

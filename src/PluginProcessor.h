@@ -214,6 +214,11 @@ private:
         float f1 = 0.0f;
     };
 
+    struct ProgNamesPod {
+        std::array<std::array<char, 11>, 64> memory{};
+        std::array<std::array<char, 11>, 64> cart{};
+    };
+
     static constexpr int kRomBoards = 4;
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -282,6 +287,10 @@ private:
     suite::SpscRing<UiCmd, 256> uiCmdFifo_;
     std::atomic<bool> uiCmdDropped_{ false };
     mutable suite::TripleBuffer<Aj2UiSnapshotPod> snapPodBuf_;
+    mutable suite::TripleBuffer<ProgNamesPod> progNamesBuf_;
+    mutable std::mutex progNamesReadMutex_;
+    bool progNamesDirty_ = true;
+    std::atomic<int> currentProgramAtomic_{ 128 };
 
     std::array<int, aj2::kToneParamCount> lastToneUi_{};
     int lastPortaTimeUi_ = 0x14;
