@@ -1,5 +1,8 @@
 # OpenAM-AlphaJuno2 changes
 
+## 0.1.9
+- Added interactive MIDI Learn across all 48 parameters (including right-click/Alt-click access to `Master Tune A4` and `Portamento` directly on the main faceplate) with top-level `MIDI Learn` and `MIDI Unlearn (CC N)` context-menu actions, a floating editor learn/learned banner with Esc/click cancellation, live PG-300 learn readout, DAW transport-stop CC 120-127 learn guarding, priority CC 0-119 routing (including CC 1, CC 5, CC 7, CC 64, and CC 65) with immediate DSP and UI sync, and live CC value reflection in the Analog Unison strip.
+
 ## 0.1.8
 - Restored the `PG-300` top-bar toggle button's active highlight colour and upward chevron when reopening the editor with the programmer expanded.
 

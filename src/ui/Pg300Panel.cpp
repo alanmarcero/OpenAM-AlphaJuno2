@@ -204,9 +204,11 @@ void Pg300Panel::wireToneControl(Aj2Control* ctrl, int sysexIdx) {
         const int uiVal = aj2::sysexToUiValue(sysexIdx, lastSnap_.toneSysex[static_cast<size_t>(sysexIdx)]);
         const juce::String valTxt(aj2::formatParamValue(sysexIdx, uiVal));
         const auto& spec = aj2::kParamSpecs[static_cast<size_t>(sysexIdx)];
-        setHoverReadout(juce::String(spec.section) + " " + spec.shortLabel, valTxt,
-                        juce::String::formatted("SysEx p%02d | LCD #%02d | Right-click for Lock/CC/Value",
-                                                sysexIdx, aj2::sysexIndexToLcd(static_cast<uint8_t>(sysexIdx))));
+        if (!proc_.midiCc().isLearning()) {
+            setHoverReadout(juce::String(spec.section) + " " + spec.shortLabel, valTxt,
+                            juce::String::formatted("SysEx p%02d | LCD #%02d | Right-click for Lock / MIDI Learn / CC / Value",
+                                                    sysexIdx, aj2::sysexIndexToLcd(static_cast<uint8_t>(sysexIdx))));
+        }
         if (onParamHover) onParamHover(id, label, valTxt, true);
     };
 }
@@ -222,6 +224,19 @@ void Pg300Panel::wirePerfControl(Aj2Control* ctrl, const juce::String& id, int m
     };
     ctrl->onContextMenu = [this](const juce::String& pid, juce::Component& anchor, const juce::MouseEvent& e) {
         if (onParamContextMenu) onParamContextMenu(pid, anchor, e);
+    };
+    ctrl->onHoverChanged = [this, id](const juce::String& pid, const juce::String& label, bool entered) {
+        if (!entered) {
+            if (onParamHover) onParamHover(pid, label, {}, false);
+            return;
+        }
+        const int v = (id == "mod_sens") ? int(lastSnap_.modSens) : int(lastSnap_.portaTime);
+        const juce::String valTxt(v);
+        if (!proc_.midiCc().isLearning()) {
+            setHoverReadout(id.toUpperCase().replaceCharacter('_', ' '), valTxt,
+                            "Performance parameter | Right-click for Lock / MIDI Learn / CC / Value");
+        }
+        if (onParamHover) onParamHover(pid, label, valTxt, true);
     };
 }
 
@@ -283,6 +298,19 @@ void Pg300Panel::syncFromSnapshot(const Aj2UiSnapshotPod& snap) {
         memProtBtn_.setColour(juce::TextButton::buttonColourId, snap.memProtect ? juce::Colour(0xff5a2620) : Palette::kBayCard);
         portaBtn_.setColour(juce::TextButton::buttonColourId, snap.portaOn ? juce::Colour(0xff1e4554) : Palette::kBayCard);
         repaint(bayRect_);
+    }
+
+    const bool isLearning = proc_.midiCc().isLearning();
+    if (isLearning) {
+        auto display = proc_.midiCc().learningDisplayName();
+        if (display.isEmpty()) display = "Parameter";
+        wasLearningReadout_ = true;
+        setHoverReadout("MIDI LEARN", display, "Move any MIDI CC to bind (Esc or click banner to cancel)");
+    }
+    if (!isLearning && wasLearningReadout_) {
+        wasLearningReadout_ = false;
+        setHoverReadout("PG-300 PROGRAMMER", "READY",
+                        "Hover any slider for live value | Right-click or Alt-click: Lock / MIDI Learn / CC / Value");
     }
 }
 
@@ -704,7 +732,7 @@ void Pg300Panel::paintStudioSideBay(juce::Graphics& g) const {
     g.setColour(Palette::kBayBorder);
     g.drawRoundedRectangle(hdr, 4.0f, 1.0f);
 
-    g.setColour(Palette::kLcdElCenter);
+    g.setColour(wasLearningReadout_ ? juce::Colour(0xffffb347) : Palette::kLcdElCenter);
     g.setFont(look_.semiCondensedBold(14.0f).withExtraKerningFactor(0.05f));
     g.drawText(hoverTitle_, hdr.getX() + 12.0f, hdr.getY() + 6.0f, 240.0f, 18.0f, juce::Justification::centredLeft, true);
     g.setColour(Palette::kTopBarInk);

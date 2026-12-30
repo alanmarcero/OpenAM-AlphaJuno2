@@ -993,7 +993,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
     if (msg.isController()) {
         const int cc = msg.getControllerNumber();
         const int val = msg.getControllerValue();
-        midiCc_.applyCc(cc, val);
+        if (cc == 120 || cc == 123) { sendPanicLocked(); return; }
         if (cc == 121) {
             // Reset All Controllers
             pitchBend_ = 0.0f;
@@ -1001,6 +1001,7 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             aftertouch_ = 0.0f;
             holdPedal_ = false;
             midiCc_.clearPerformance();
+            syncApvtsToEngineLocked();
             romNoteSustainedMask_.fill(0);
             boardSustainedCount_.fill(0);
             standalone_.setPitchBend(0.0f);
@@ -1025,6 +1026,11 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
                 if (b > 0)
                     boardKeepAwakeSamples_[bi] = std::max(boardKeepAwakeSamples_[bi], static_cast<int>(sampleRate_ * 0.08));
             }
+            return;
+        }
+        if (cc < 120 && midiCc_.applyCc(cc, val)) {
+            syncApvtsToEngineLocked();
+            return;
         }
         if (cc == 1) { modWheel_ = static_cast<float>(val) / 127.0f; standalone_.setModWheel(modWheel_); }
         if (cc == 5) { standalone_.setPortamentoTime(static_cast<uint8_t>(val)); }
@@ -1050,7 +1056,6 @@ void OpenAlphaJuno2Processor::sendMidiToActiveEngineLocked(const juce::MidiMessa
             return;
         }
         if (cc == 65) { standalone_.setPortamentoOn(val >= 64); }
-        if (cc == 120 || cc == 123) { sendPanicLocked(); return; }
         sendRomCtrlMsgLocked(msg.getRawData(), static_cast<size_t>(msg.getRawDataSize()), true);
         return;
     }

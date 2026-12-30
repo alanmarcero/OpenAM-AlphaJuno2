@@ -204,21 +204,33 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         check(!pgCtrls[i]->getBounds().intersects(ed->pg300Panel().manualButtonBounds()), "No slider overlaps MANUAL button");
     }
 
-    // 4) Strict 3-item context menu verification ("Lock Param", "CC Assignment", "Value" ONLY)
+    // 4) Context menu verification (Lock Param, MIDI Learn, conditional MIDI Unlearn, CC Assignment, Value)
     {
-        juce::PopupMenu menu;
-        std::vector<float> vals;
-        proc.midiCc().buildContextMenu(menu, "p16_vcf_freq", vals);
-        std::vector<juce::String> labels;
-        juce::PopupMenu::MenuItemIterator it(menu);
-        while (it.next())
-            labels.push_back(it.getItem().text);
-        check(labels.size() == 3u, "Context menu has strictly 3 top-level items");
-        if (labels.size() == 3u) {
+        auto readTopLabels = [&](juce::StringRef id) {
+            juce::PopupMenu menu;
+            std::vector<float> vals;
+            proc.midiCc().buildContextMenu(menu, id, vals);
+            std::vector<juce::String> labels;
+            juce::PopupMenu::MenuItemIterator it(menu);
+            while (it.next())
+                labels.push_back(it.getItem().text);
+            return labels;
+        };
+        proc.midiCc().cancelLearn();
+        proc.midiCc().assignCc("p16_vcf_freq", -1);
+        const auto labels = readTopLabels("p16_vcf_freq");
+        proc.midiCc().assignCc("p16_vcf_freq", 74);
+        const auto assigned = readTopLabels("p16_vcf_freq");
+        proc.midiCc().assignCc("p16_vcf_freq", -1);
+        check(labels.size() == 4u, "Unassigned context menu has 4 top-level items");
+        if (labels.size() == 4u) {
             check(labels[0] == "Lock Param", "Menu item 1 is 'Lock Param'");
-            check(labels[1] == "CC Assignment", "Menu item 2 is 'CC Assignment'");
-            check(labels[2] == "Value", "Menu item 3 is 'Value'");
+            check(labels[1] == "MIDI Learn", "Menu item 2 is 'MIDI Learn'");
+            check(labels[2] == "CC Assignment", "Menu item 3 is 'CC Assignment'");
+            check(labels[3] == "Value", "Menu item 4 is 'Value'");
         }
+        check(assigned.size() == 5u && assigned[2] == "MIDI Unlearn (CC 74)",
+              "Assigned context menu includes 'MIDI Unlearn (CC 74)'");
     }
 
     // 5) Real MouseEvent sweep across EVERY PG-300 control + VOLUME (1:1 GestureRecorder + right/Alt guard)
@@ -746,6 +758,94 @@ void runUiVerification(OpenAlphaJuno2Processor& proc, const juce::File& outDir, 
         juce::MidiBuffer mb;
         proc.processBlock(buf, mb);
         check(!proc.getUiSnapshot().activeNotes[60], "focusLost releases held QWERTY notes");
+    }
+
+    // 11b) Interactive MIDI Learn: CC 120-123 guard, CC 64 capture in processBlock, DSP/UI & Unison sync, front-panel menus, banner & Esc priority
+    {
+        auto& cc = proc.midiCc();
+        cc.cancelLearn();
+        cc.assignCc("p16_vcf_freq", -1);
+        cc.assignCc(suite::kParamUnisonOn, -1);
+        ed->setPg300Expanded(true);
+        const int baseChildren = ed->getNumChildComponents();
+
+        cc.startLearn("p16_vcf_freq", &ed->pg300Panel());
+        ed->refreshFromProcessorNow();
+        const bool armedOk = cc.isLearning()
+            && cc.isLearning("p16_vcf_freq")
+            && cc.learningDisplayName().isNotEmpty()
+            && ed->getNumChildComponents() == baseChildren + 1
+            && ed->pg300Panel().hoverTitleText() == "MIDI LEARN";
+
+        juce::AudioBuffer<float> buf(2, 64);
+        for (int modeCc : { 120, 121, 123 }) {
+            juce::MidiBuffer mb;
+            mb.addEvent(juce::MidiMessage::controllerEvent(1, modeCc, 0), 0);
+            buf.clear();
+            proc.processBlock(buf, mb);
+        }
+        const bool modeCcIgnored = cc.isLearning("p16_vcf_freq") && cc.assignment("p16_vcf_freq") == -1;
+
+        {
+            juce::MidiBuffer mb;
+            mb.addEvent(juce::MidiMessage::controllerEvent(1, 64, 100), 0);
+            buf.clear();
+            proc.processBlock(buf, mb);
+        }
+        const auto snapAfter = proc.getUiSnapshot();
+        const bool capturedCc64 = !cc.isLearning()
+            && cc.assignment("p16_vcf_freq") == 64
+            && cc.hasMapping(64)
+            && std::abs(cc.valueFor("p16_vcf_freq") - 100.0f) < 1.5f
+            && snapAfter.toneSysex[aj2::kVcfFreq] == 100;
+        const bool hostNotifiedOnce = cc.flushHostNotification() && !cc.flushHostNotification();
+
+        cc.assignCc(suite::kParamUnisonOn, 20);
+        {
+            juce::MidiBuffer mb;
+            mb.addEvent(juce::MidiMessage::controllerEvent(1, 20, 127), 0);
+            buf.clear();
+            proc.processBlock(buf, mb);
+        }
+        ed->refreshFromProcessorNow();
+        const bool unisonUiSynced = ed->unisonStrip().isUnisonEnabled();
+        cc.assignCc(suite::kParamUnisonOn, -1);
+        cc.clearOverride(suite::kParamUnisonOn);
+
+        // Front-panel right-click on PORTAMENTO and TUNE / FUNCTION opens param menus cleanly
+        bool frontMenusOk = false;
+        if (auto* stageComp = ed->alphaDial().getParentComponent()) {
+            int opened = 0;
+            for (const auto& b : ed->panelButtons()) {
+                if (b.button != aj2::Button::Portamento && b.button != aj2::Button::TuneFunc)
+                    continue;
+                stageComp->mouseDown(makeMouse(*stageComp, b.rect.getCentre(), juce::ModifierKeys::rightButtonModifier));
+                if (ed->openMenuCount() > 0) ++opened;
+                juce::PopupMenu::dismissAllActiveMenus();
+                for (int i = 0; i < 4; ++i)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil(15);
+            }
+            frontMenusOk = (opened == 2);
+        }
+
+        cc.assignCc("p16_vcf_freq", -1);
+        cc.clearOverride("p16_vcf_freq");
+        const bool unlearned = cc.assignment("p16_vcf_freq") == -1 && !cc.hasMapping(64);
+        cc.cancelLearn();
+
+        ed->toggleBrowserOverlay(true);
+        const int childrenWithOverlay = ed->getNumChildComponents();
+        cc.startLearn("master_volume", &ed->pg300Panel());
+        const bool bannerAttached = ed->getNumChildComponents() == childrenWithOverlay + 1;
+        const bool escHandled = ed->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        const bool cancelledCleanly = !cc.isLearning()
+            && ed->isBrowserOverlayOpen()
+            && ed->getNumChildComponents() == childrenWithOverlay;
+        ed->toggleBrowserOverlay(false);
+        ed->refreshFromProcessorNow();
+        check(armedOk && modeCcIgnored && capturedCc64 && hostNotifiedOnce && unisonUiSynced
+                  && frontMenusOk && unlearned && bannerAttached && escHandled && cancelledCleanly,
+              "Interactive MIDI Learn guards CC 120-123, captures CC 64 in processBlock, updates DSP/UI & Unison strip, exposes front-panel menus, notifies host, unlearns, and cancels banner on Esc");
     }
 
     // 12) Bit-identical PNG determinism & renders

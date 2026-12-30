@@ -326,7 +326,7 @@ void PerformanceWheelBay::focusLost(FocusChangeType) {
 bool PerformanceWheelBay::keyPressed(const juce::KeyPress& key) {
     if (key == juce::KeyPress::escapeKey) {
         releasePitchSpring();
-        return true;
+        return false;
     }
     return false;
 }

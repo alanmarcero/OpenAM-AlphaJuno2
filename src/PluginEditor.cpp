@@ -240,6 +240,9 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
         unisonStrip_.ccAssignmentProvider = [this](const juce::String& id) {
             return proc_.midiCc().assignment(id);
         };
+        unisonStrip_.valueProvider = [this](const juce::String& id) {
+            return proc_.midiCc().valueFor(id);
+        };
         unisonStrip_.onParamContextMenu = [this](const juce::String& id, juce::Component& anchor, const juce::MouseEvent&) {
             showParamMenu({ id }, anchor);
         };
@@ -710,7 +713,24 @@ void OpenAlphaJuno2Editor::paintOverChildren(juce::Graphics& g) {
 }
 
 void OpenAlphaJuno2Editor::stageMouseDown(const juce::MouseEvent& e) {
-    if (aj2_ui::isMenuTrigger(e) || !e.mods.isLeftButtonDown())
+    if (aj2_ui::isMenuTrigger(e)) {
+        for (const auto& btn : buttons_) {
+            if (!btn.rect.expanded(2.0f).contains(e.position))
+                continue;
+            const auto area = stage_.localAreaToGlobal(btn.rect.toNearestInt());
+            if (btn.button == aj2::Button::Portamento) {
+                showParamMenu({ "porta_on" }, stage_, area);
+                return;
+            }
+            if (btn.button == aj2::Button::TuneFunc) {
+                showParamMenu({ "master_tune" }, stage_, area);
+                return;
+            }
+            return;
+        }
+        return;
+    }
+    if (!e.mods.isLeftButtonDown())
         return;
     for (int i = 0; i < static_cast<int>(buttons_.size()); ++i) {
         if (buttons_[static_cast<size_t>(i)].rect.expanded(2.0f).contains(e.position)) {
@@ -850,10 +870,11 @@ juce::Rectangle<int> OpenAlphaJuno2Editor::logicalToScreenRect(juce::Component& 
     return target.getScreenBounds();
 }
 
-void OpenAlphaJuno2Editor::showParamMenu(std::vector<juce::String> paramIds, juce::Component& anchor) {
-    // Strict unified 3-item context menu via OpenAM-JX8P MidiCcMapping (Lock Param, CC Assignment, Value).
+void OpenAlphaJuno2Editor::showParamMenu(std::vector<juce::String> paramIds, juce::Component& anchor,
+                                         juce::Rectangle<int> screenTarget) {
+    const auto targetRect = screenTarget.isEmpty() ? logicalToScreenRect(anchor) : screenTarget;
     juce::Component::SafePointer<OpenAlphaJuno2Editor> safe(this);
-    proc_.midiCc().showMenu(std::move(paramIds), anchor, &look_, logicalToScreenRect(anchor),
+    proc_.midiCc().showMenu(std::move(paramIds), anchor, &look_, targetRect,
         [safe](bool isOpen) {
             if (safe == nullptr) return;
             safe->openMenuCount_ = std::max(0, safe->openMenuCount_ + (isOpen ? 1 : -1));
@@ -913,6 +934,11 @@ void OpenAlphaJuno2Editor::syncQwertyKeys(const std::function<bool(int)>& isKeyD
 bool OpenAlphaJuno2Editor::keyPressed(const juce::KeyPress& key) {
     if (juce::Component::getCurrentlyModalComponent() != nullptr) return false;
     if (key == juce::KeyPress::escapeKey) {
+        if (proc_.midiCc().isLearning()) {
+            proc_.midiCc().cancelLearn();
+            refreshFromProcessorNow();
+            return true;
+        }
         ++auditionGen_;
         if (auditionActive_) {
             auditionActive_ = false;

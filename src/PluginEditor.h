@@ -152,7 +152,8 @@ private:
     void stageMouseExit(const juce::MouseEvent& e);
     void layoutStageChildren();
     void syncUiFromSnapshot(const Aj2UiSnapshotPod& snap);
-    void showParamMenu(std::vector<juce::String> paramIds, juce::Component& anchor);
+    void showParamMenu(std::vector<juce::String> paramIds, juce::Component& anchor,
+                       juce::Rectangle<int> screenTarget = {});
     void populateBankSelector();
     int computeFittedWidth(int targetLogicalH) const;
     void openRomChooser();

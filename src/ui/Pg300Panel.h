@@ -34,6 +34,7 @@ public:
     void setScrollWheelEnabled(bool enabled);
     void cancelAllGestures();
     void setHoverReadout(const juce::String& title, const juce::String& value, const juce::String& meta);
+    const juce::String& hoverTitleText() const noexcept { return hoverTitle_; }
 
     const std::vector<Aj2Control*>& allParamControls() const noexcept { return allControls_; }
     juce::Rectangle<int> pg300Bounds() const noexcept { return pgRect_; }
@@ -127,6 +128,7 @@ private:
 
     Aj2UiSnapshotPod lastSnap_{};
     bool auditionHeld_ = false;
+    bool wasLearningReadout_ = false;
     juce::String hoverTitle_{ "PG-300 PROGRAMMER" };
     juce::String hoverValue_{ "READY" };
     juce::String hoverMeta_{ "Hover any slider for live value | Right-click or Alt-click: Lock Param / CC Assignment / Value" };

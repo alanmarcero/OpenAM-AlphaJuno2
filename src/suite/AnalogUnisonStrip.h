@@ -214,6 +214,7 @@ public:
     std::function<void(const char *label)> onUndoCheckpoint;
     std::function<juce::Font(float heightPx, bool mono)> fontProvider;
     std::function<int(const juce::String &paramId)> ccAssignmentProvider;
+    std::function<float(const juce::String &paramId)> valueProvider;
 
     void setTheme(const Theme &t)
     {
@@ -228,7 +229,7 @@ public:
 
     void syncFromProcessor()
     {
-        const auto next = refs_.read();
+        const auto next = readEffectiveParams();
         const bool changed = (next.enabled != cached_.enabled)
                           || (next.model != cached_.model)
                           || (next.voices != cached_.voices)
@@ -262,7 +263,7 @@ public:
 
     void buildAnalogModeMenu(juce::PopupMenu &menu) const
     {
-        const auto cur = refs_.read();
+        const auto cur = readEffectiveParams();
         menu.addSectionHeader("UNISON MODEL");
         menu.addItem(101, "Classic Digital", true, cur.model == 0);
         menu.addItem(102, "Analog 60% (Calibrated)", true, cur.model == 1);
@@ -843,9 +844,27 @@ private:
             return;
         }
         if (auto *p = apvts_.getParameter(pid)) {
-            setTooltip(p->getName(64) + ": " + p->getCurrentValueAsText() + ccTag
+            const juce::String valTxt = valueProvider
+                ? p->getText(p->convertTo0to1(valueProvider(pid)), 64)
+                : p->getCurrentValueAsText();
+            setTooltip(p->getName(64) + ": " + valTxt + ccTag
                        + " — Double-click to reset; right-click or Alt-click for Lock / CC / Value");
         }
+    }
+
+    AnalogUnisonEnsemble::Params readEffectiveParams() const
+    {
+        if (!valueProvider)
+            return refs_.read();
+        AnalogUnisonEnsemble::Params p;
+        p.enabled = valueProvider(kParamUnisonOn) >= 0.5f;
+        p.model = std::clamp(static_cast<int>(std::lround(valueProvider(kParamUnisonModel))), 0, 2);
+        p.voices = std::clamp(static_cast<int>(std::lround(valueProvider(kParamUnisonVoices))), 2, 12);
+        p.detuneCents = std::clamp(valueProvider(kParamUnisonDetune), 0.0f, 50.0f);
+        p.spread = std::clamp(valueProvider(kParamUnisonSpread) * 0.01f, 0.0f, 1.0f);
+        p.body = std::clamp(valueProvider(kParamUnisonBody) * 0.01f, 0.0f, 1.0f);
+        p.vintage = std::clamp(valueProvider(kParamUnisonVintage) * 0.01f, 0.0f, 1.0f);
+        return p;
     }
 
     juce::AudioProcessorValueTreeState &apvts_;
