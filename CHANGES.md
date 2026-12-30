@@ -1,5 +1,8 @@
 # OpenAM-AlphaJuno2 changes
 
+## 0.1.8
+- Restored the `PG-300` top-bar toggle button's active highlight colour and upward chevron when reopening the editor with the programmer expanded.
+
 ## 0.1.7
 - Switched Windows builds to `ClangCL` (`/O2 /clang:-O3`), added `8051` direct XRAM fast-memory pointers across all 4 stacked hardware boards, added bounded audio-thread lock spin-retry, and made `getCurrentProgram` and `getProgramName` lock-free.
 

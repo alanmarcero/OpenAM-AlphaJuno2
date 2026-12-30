@@ -267,6 +267,9 @@ OpenAlphaJuno2Editor::OpenAlphaJuno2Editor(OpenAlphaJuno2Processor& processor)
 
     pg300Expanded_ = proc_.isPg300Expanded();
     pg300_.setVisible(pg300Expanded_);
+    pg300ToggleBtn_.chevron = pg300Expanded_ ? SafeTopButton::Chevron::Up : SafeTopButton::Chevron::Down;
+    pg300ToggleBtn_.setColour(juce::TextButton::buttonColourId,
+                              pg300Expanded_ ? juce::Colour(0xff1e4e60) : aj2_ui::Palette::kTopBarSurface);
     const int targetLogicalH = pg300Expanded_ ? kExpandedH : kCollapsedH;
     int initW = proc_.savedEditorWidth();
     if (initW < 640 || initW > 2400)
